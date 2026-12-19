@@ -83,7 +83,7 @@ MIT. [LICENSE](LICENSE)를 봐 주세요.
 폴더싱크는 무료입니다. 시간을 아껴 줬다면 PayPal QR 코드로 자발적 후원을
 하실 수 있습니다 — 사용에 결제가 필요한 일은 없습니다.
 
-![PayPal 후원 QR](assets/paypal-qr.png)
+<img src="assets/paypal-qr.png" width="180" alt="PayPal 후원 QR">
 
 ## 문의
 
