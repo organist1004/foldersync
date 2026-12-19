@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        maven { url = new File(rootDir, '../localrepo').toURI() }
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven { url = new File(rootDir, '../localrepo').toURI() }
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "SulheeFolderSync"
+include ':app'

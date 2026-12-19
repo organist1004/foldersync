@@ -1,0 +1,52 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.jaewon.foldersync'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.jaewon.foldersync'
+        minSdk 26
+        targetSdk 34
+        versionCode 30
+        versionName '2.2.11'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../../signing/foldersync.keystore')
+            storePassword System.getenv('FOLDERSYNC_STORE_PW')
+            keyAlias 'foldersync'
+            keyPassword System.getenv('FOLDERSYNC_STORE_PW')
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Debug builds use the same release key so every build can be
+            // installed over the previous one without uninstalling.
+            signingConfig signingConfigs.release
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // v2.0: FileProvider for the file-based 로그 보내기 (also a runtime
+    // transitive of work-runtime; declared so it is on the compile
+    // classpath too).
+    implementation 'androidx.core:core:1.9.0'
+    // Google Identity authorization (Drive scope consent + access token).
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    // v1.7: WorkManager powers the periodic safety net — system-persisted
+    // work that wakes the app even after the process was killed.
+    implementation 'androidx.work:work-runtime:2.9.0'
+}

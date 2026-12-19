@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.2.2: 한국어 리소스. 기본(values/)은 영어, 시스템 로케일이
+     한국어이거나 설정에서 한국어를 고르면 이 파일이 쓰인다.
+     문구는 v2.2.1까지 코드에 박혀 있던 한국어 원문 그대로다. -->
+<resources>
+    <string name="app_name">설희 폴더싱크</string>
+    <string name="header_title">폴더싱크</string>
+    <string name="header_subtitle">FolderSync · 버전 %1$s</string>
+    <string name="header_badge">설희 시리즈</string>
+
+    <string name="tab_send">보내기</string>
+    <string name="tab_receive">받기</string>
+    <!-- v2.2.4: 세 번째 탭은 설정이 위, 로그가 아래 — 이름도 '설정'으로. -->
+    <string name="tab_settings">설정</string>
+
+    <!-- 보내기 탭 -->
+    <string name="send_card_title">보내기 · 폰 → 클라우드 드라이브</string>
+    <string name="btn_sync_now">지금 동기화</string>
+    <string name="btn_connect_check">구글 연결 확인 / 권한 주기</string>
+    <string name="btn_pick_watch_folder">감시 폴더 선택</string>
+    <string name="btn_pick_drive_folder">드라이브 폴더 선택</string>
+    <string name="btn_battery_settings">배터리 최적화 설정 열기</string>
+    <string name="btn_watch_on">감시 켜기</string>
+    <string name="btn_watch_off">감시 끄기</string>
+
+    <!-- 받기 탭 -->
+    <string name="receive_card_title">받기 · 클라우드 드라이브 → 폰</string>
+    <string name="receive_note_cleanup">파일은 선언한 기기 수만큼 수신 태그가 모일 때만 드라이브에서 정리돼요.</string>
+    <string name="btn_receive_now">지금 받기</string>
+    <string name="btn_pick_receive_folder">받기 폴더 선택</string>
+    <string name="btn_device_count">동기화 기기 수 설정</string>
+    <string name="btn_receive_on">받기 켜기</string>
+    <string name="btn_receive_off">받기 끄기</string>
+    <string name="receive_note_same_folder">보내기 폴더와 받기 폴더는 같은 폴더로 지정할 수 없어요 (폰 폴더·드라이브 폴더 모두, 무한 반복 방지).</string>
+    <string name="receive_note_saf">드라이브 폴더를 시스템 선택기로 고르면 맥·웹에서 그 폴더에 넣은 파일도 받을 수 있어요.</string>
+
+    <!-- 설정 탭 (설정이 위, 로그가 아래) -->
+    <string name="settings_card_title">설정</string>
+    <string name="log_card_title">기록</string>
+    <string name="btn_send_log">로그 보내기</string>
+    <string name="btn_clear_log">기록 지우기</string>
+    <string name="btn_language">언어 설정</string>
+
+    <!-- 상태 줄 -->
+    <string name="status_watch_folder">감시 폴더: %1$s</string>
+    <string name="status_drive_folder">드라이브 폴더: %1$s</string>
+    <string name="status_receive_folder">받기 폴더: %1$s</string>
+    <string name="status_not_selected">(아직 선택 안 함)</string>
+    <string name="status_watch_state">감시 상태: %1$s</string>
+    <string name="status_receive_state">받기 상태: %1$s</string>
+    <string name="status_on">켜짐</string>
+    <string name="status_off">꺼짐</string>
+    <string name="status_battery">배터리 최적화: %1$s</string>
+    <string name="status_battery_exempt">면제됨</string>
+    <string name="status_battery_applied">적용 중 (면제 권장)</string>
+    <string name="status_consecutive_failures">연속 실패: %1$d회</string>
+    <string name="status_last_result">마지막 결과: %1$s</string>
+    <string name="status_device_count">동기화 기기 수: %1$d대</string>
+
+    <!-- 패스 요약 -->
+    <string name="summary_send">확인 %1$d개 · 업로드 %2$d · 이미 동기화 %3$d · 실패 %4$d</string>
+    <string name="summary_receive">확인 %1$d개 · 받음 %2$d · 이미 있음 %3$d · 드라이브 정리 %4$d · 실패 %5$d</string>
+
+    <!-- AppState 기본값 -->
+    <string name="default_no_sync_yet">아직 동기화한 적 없어요</string>
+    <string name="default_no_receive_yet">아직 받은 적 없어요</string>
+
+    <!-- 공통 -->
+    <string name="btn_cancel">취소</string>
+    <string name="btn_create">만들기</string>
+    <string name="err_connect_failed">연결 실패</string>
+    <string name="msg_connected">구글 연결 확인됨</string>
+    <string name="msg_auth_confirmed">구글 권한 확인됨</string>
+    <string name="err_cannot_open_resolution">권한 화면을 열 수 없어요</string>
+    <string name="err_auth_confirm_failed">권한 확인 실패</string>
+    <string name="err_folder_perm_save">폴더 권한 저장 실패</string>
+    <string name="err_sync">동기화 오류</string>
+    <string name="err_receive">받기 오류</string>
+
+    <!-- 배터리 -->
+    <string name="msg_battery_already_exempt">이미 배터리 최적화에서 면제돼 있어요</string>
+    <string name="log_battery_settings_opened">배터리 설정 화면을 열었어요 — 목록에서 설희 폴더싱크를 \'제한 없음\'으로 바꿔 주세요. 안 바꿔도 주기 동기화(안전망)는 계속 돌아가요</string>
+    <string name="err_battery_settings_open">배터리 설정 화면을 열 수 없어요</string>
+
+    <!-- 드라이브 폴더 선택 -->
+    <string name="err_drive_folder_list">드라이브 폴더 목록 실패</string>
+    <string name="picker_new_folder">＋ 새 폴더 만들기</string>
+    <string name="picker_title_send">보내기 드라이브 폴더</string>
+    <string name="picker_title_receive">받기 드라이브 폴더</string>
+    <string name="new_folder_title">새 드라이브 폴더 만들기</string>
+    <string name="new_folder_hint">새 폴더 이름</string>
+    <string name="msg_folder_name_empty">폴더 이름을 입력해 주세요</string>
+    <string name="msg_drive_folder_conflict">보내기 드라이브 폴더와 받기 드라이브 폴더는 같은 폴더로 지정할 수 없어요</string>
+    <string name="err_drive_folder_create">드라이브 폴더 만들기 실패</string>
+    <string name="msg_send_drive_folder_set">보내기 드라이브 폴더를 정했어요: %1$s</string>
+    <string name="msg_receive_drive_folder_set">받기 드라이브 폴더를 정했어요: %1$s</string>
+
+    <!-- 기기 수 -->
+    <string name="device_count_title">몇 대의 기기와 동기화하나요?</string>
+    <plurals name="device_count_item">
+        <item quantity="other">%d대</item>
+    </plurals>
+    <string name="log_device_count_set">동기화 기기 수를 %1$d대로 설정했어요</string>
+
+    <!-- 사전 조건 안내 -->
+    <string name="msg_pick_watch_folder_first">먼저 감시 폴더를 선택해 주세요</string>
+    <string name="msg_pick_send_drive_first">먼저 보내기 드라이브 폴더를 선택해 주세요</string>
+    <string name="msg_pick_receive_folder_first">먼저 받기 폴더를 선택해 주세요</string>
+    <string name="msg_pick_receive_drive_first">먼저 받기 드라이브 폴더를 선택해 주세요</string>
+
+    <!-- 토글 -->
+    <string name="msg_watch_started">감시를 시작했어요</string>
+    <string name="msg_watch_stopped">감시를 멈췄어요</string>
+    <string name="msg_receive_started">받기를 시작했어요</string>
+    <string name="msg_receive_stopped">받기를 멈췄어요</string>
+
+    <!-- 폴더 선택 결과 -->
+    <string name="msg_phone_folder_conflict">보내기 폴더와 받기 폴더는 같은 폴더로 지정할 수 없어요</string>
+    <string name="msg_watch_folder_set">감시 폴더를 정했어요: %1$s</string>
+    <string name="msg_receive_folder_set">받기 폴더를 정했어요: %1$s</string>
+
+    <!-- 수동 패스 건너뜀 -->
+    <string name="log_manual_sync_skipped">다른 동기화가 진행 중이라 이번 수동 동기화는 건너뛰었어요</string>
+    <string name="log_manual_receive_skipped">다른 동기화가 진행 중이라 이번 수동 받기는 건너뛰었어요</string>
+
+    <!-- 로그 공유 -->
+    <string name="logfile_header_title">폴더싱크 로그</string>
+    <string name="logfile_app">앱: 설희 폴더싱크 %1$s</string>
+    <string name="logfile_device">기기: %1$s %2$s</string>
+    <string name="logfile_android">안드로이드: %1$s (API %2$d)</string>
+    <string name="logfile_created">생성 시각: %1$s</string>
+    <string name="logfile_empty">(기록이 없어요)</string>
+    <string name="err_log_file_create">로그 파일 만들기 실패</string>
+    <string name="share_subject">[폴더싱크 로그]</string>
+    <string name="share_text">[폴더싱크 로그] %1$s (받는 곳: @sulhee_log_bot)</string>
+    <string name="share_chooser_title">[폴더싱크 로그] 보내기</string>
+    <string name="err_share_log">로그 보내기 실패</string>
+    <string name="guide_message">로그는 텔레그램 Sulhee Log 봇(@sulhee_log_bot)으로 받는 게 기본이에요.\n\n처음이라면 먼저 [봇 열기]로 봇 대화를 열어 Start를 눌러 주세요. 그러면 이후 공유 목록에 봇이 떠서 바로 보낼 수 있어요.\n\nGitHub 이슈로 보내셔도 돼요. [GitHub 이슈]를 열어 이슈를 만들고 로그 파일을 첨부해 주세요.\n\n준비됐으면 [공유하기]를 눌러 공유 시트에서 봇 대화를 골라 보내 주세요.</string>
+    <string name="btn_open_bot">봇 열기</string>
+    <string name="btn_github_issues">GitHub 이슈</string>
+    <string name="btn_share">공유하기</string>
+    <string name="err_open_link">링크 열기 실패: %1$s</string>
+
+    <!-- 언어 설정 -->
+    <string name="lang_dialog_title">언어 설정</string>
+
+    <!-- 알림 / 백그라운드 -->
+    <string name="channel_watcher">폴더 감시</string>
+    <string name="channel_auth">권한 알림</string>
+    <string name="channel_fail">동기화 실패 알림</string>
+    <string name="channel_result">동기화 결과</string>
+    <string name="notif_watching">폴더를 감시하고 있어요</string>
+    <string name="err_watcher_tick">감시 틱 오류</string>
+    <string name="err_transient_network">네트워크에 연결할 수 없어요 — 돌아오면 자동으로 다시 시도할게요</string>
+    <string name="log_failure_alert_sent">동기화가 %1$d회 연속 실패했어요 — 알림을 보냈어요</string>
+    <string name="notif_failure_text">동기화가 %1$d회 연속 실패했어요 — 앱을 열어 기록을 확인해 주세요</string>
+    <string name="err_auth_result_empty">인증 결과가 비어 있어요</string>
+    <string name="err_token_empty">토큰이 비어 있어요</string>
+    <string name="log_auth_needed">권한 확인이 필요해요 — 앱을 한 번 열어 주세요</string>
+    <string name="notif_auth_text">구글 권한 확인이 필요해요 — 앱을 한 번 열어 주세요</string>
+    <!-- v2.2.5: 전송 결과 알림 — 실제로 파일을 옮긴 패스만 띄운다 (SyncNotifier). -->
+    <plurals name="notif_sent_files">
+        <item quantity="other">파일 %d개가 드라이브로 보내졌어요</item>
+    </plurals>
+    <plurals name="notif_received_files">
+        <item quantity="other">파일 %d개가 폰으로 왔어요</item>
+    </plurals>
+    <string name="log_network_back">네트워크가 다시 연결됐어요</string>
+    <string name="log_auth_refreshed">인증이 만료돼서 새 토큰으로 다시 시도했어요</string>
+    <string name="err_auth_expired">인증이 만료됐어요 — 다음에 다시 연결할게요</string>
+    <string name="err_safetynet_sync">안전망 동기화 오류</string>
+
+    <!-- 엔진 로그 / 오류 줄 -->
+    <string name="err_cannot_read_folder">폴더를 읽을 수 없어요</string>
+    <string name="err_cannot_open_file">파일을 열 수 없어요</string>
+    <string name="err_cannot_create_file">파일을 만들 수 없어요</string>
+    <string name="err_cannot_create_folder_arg">폴더를 만들 수 없어요: %1$s</string>
+    <string name="err_cannot_verify_created_folder">만든 폴더를 확인할 수 없어요: %1$s</string>
+    <string name="err_cannot_create_file_arg">파일을 만들 수 없어요: %1$s</string>
+    <string name="log_skipped_pending">건너뜀(휴지통/보류 중): %1$s</string>
+    <string name="log_failed_hold">실패(보류): %1$s — %2$s</string>
+    <string name="log_already_synced">이미 동기화 확인: %1$s</string>
+    <string name="log_verify_failed_kept">검증 실패(삭제 안 함): %1$s</string>
+    <string name="log_verify_failed_renamed">검증 실패(삭제 안 함): %1$s — 드라이브가 다른 이름으로 만들었어요</string>
+    <string name="log_uploaded">업로드 완료: %1$s</string>
+    <string name="log_deleted_from_phone">폰에서 삭제: %1$s</string>
+    <string name="log_delete_failed_kept">삭제 실패(파일 유지): %1$s</string>
+    <string name="log_delete_failed_kept_detail">삭제 실패(파일 유지): %1$s — %2$s</string>
+    <string name="log_retention_cleaned">보관 기간(%1$d일)이 지나 드라이브에서 정리: %2$s</string>
+    <string name="log_retention_held">보관 기간(%1$d일)이 지났지만 수신 %3$d/%4$d — 정리하지 않고 보관: %2$s</string>
+    <string name="log_identity_unknown">파일 크기를 확인할 수 없어 수신 태그와 정리 판정을 보류: %1$s</string>
+    <string name="log_received_cleaned">받기 완료: %1$s (수신 %2$d/%3$d, 드라이브 정리)</string>
+    <string name="log_received">받기 완료: %1$s (수신 %2$d/%3$d)</string>
+    <string name="log_receive_failed_hold">받기 실패(보류): %1$s — %2$s</string>
+    <string name="log_receive_size_mismatch">받기 실패(크기 불일치, 삭제): %1$s</string>
+    <string name="log_verify_failed_deleted">검증 실패(삭제): %1$s</string>
+    <string name="log_tag_deferred_auth">수신 태그 확인 보류: 인증이 만료돼 이번 패스는 드라이브 정리 판정을 미뤄요 — %1$s</string>
+    <string name="log_tag_deferred_error">수신 태그 확인 보류: 태그를 불러오지 못해 이번 패스는 드라이브 정리 판정을 미뤄요 — %1$s</string>
+    <string name="log_cleanup_refused">정리 실패(삭제 거부됨, 다음에 다시 시도): %1$s</string>
+    <string name="log_cleanup_refused_count">정리 실패(삭제 거부됨, 다음에 다시 시도): %1$s (수신 %2$d/%3$d)</string>
+    <string name="log_tag_write_failed">수신 태그 기록 실패(정리 보류): %1$s — %2$s</string>
+    <string name="log_receive_deferred_mismatch">받기 보류: %1$s — 기기마다 받은 내용이 달라 정리를 미뤘어요</string>
+</resources>

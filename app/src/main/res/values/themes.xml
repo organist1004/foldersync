@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 설희 시리즈 통일 디자인 (2026-12-14 시안): 보라 #6D28D9 계열. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#4C1D95</item>
+        <item name="android:colorAccent">#6D28D9</item>
+        <item name="android:windowBackground">#F6F4FB</item>
+    </style>
+</resources>

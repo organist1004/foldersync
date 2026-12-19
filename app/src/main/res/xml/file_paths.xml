@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 로그 보내기: cacheDir/logs 아래의 로그 파일을 공유 시트로 내보낸다. -->
+<paths>
+    <cache-path name="logs" path="logs/" />
+</paths>

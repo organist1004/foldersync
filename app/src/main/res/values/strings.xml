@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.2.2: UI language policy (2026-12-17 확정) — English is the
+     default; values-ko holds Korean. Resolution order: the user's
+     manual choice in Settings > the system locale (Korean system →
+     Korean) > English. See sync/Lang.java. -->
+<resources>
+    <string name="app_name">Sulhee FolderSync</string>
+    <string name="header_title">FolderSync</string>
+    <string name="header_subtitle">FolderSync · Version %1$s</string>
+    <string name="header_badge">Sulhee Series</string>
+
+    <string name="tab_send">Send</string>
+    <string name="tab_receive">Receive</string>
+    <!-- v2.2.4: the third tab holds Settings above the log — it was
+         named "Log", which hid the language setting (2026-12-17). -->
+    <string name="tab_settings">Settings</string>
+
+    <!-- Send tab -->
+    <string name="send_card_title">Send · Phone → Cloud Drive</string>
+    <string name="btn_sync_now">Sync now</string>
+    <string name="btn_connect_check">Check Google connection / Grant permission</string>
+    <string name="btn_pick_watch_folder">Choose watch folder</string>
+    <string name="btn_pick_drive_folder">Choose Drive folder</string>
+    <string name="btn_battery_settings">Open battery optimization settings</string>
+    <string name="btn_watch_on">Start watching</string>
+    <string name="btn_watch_off">Stop watching</string>
+
+    <!-- Receive tab -->
+    <string name="receive_card_title">Receive · Cloud Drive → Phone</string>
+    <string name="receive_note_cleanup">Files are removed from Drive only once receipt tags from the declared number of devices have gathered.</string>
+    <string name="btn_receive_now">Receive now</string>
+    <string name="btn_pick_receive_folder">Choose receive folder</string>
+    <string name="btn_device_count">Set number of sync devices</string>
+    <string name="btn_receive_on">Start receiving</string>
+    <string name="btn_receive_off">Stop receiving</string>
+    <string name="receive_note_same_folder">The send and receive folders can\'t be the same folder (phone and Drive folders alike — it prevents an endless loop).</string>
+    <string name="receive_note_saf">Pick the Drive folder with the system picker and you can also receive files placed there from a Mac or the web.</string>
+
+    <!-- Settings tab (settings first, then the log) -->
+    <string name="settings_card_title">Settings</string>
+    <string name="log_card_title">Log</string>
+    <string name="btn_send_log">Send log</string>
+    <string name="btn_clear_log">Clear log</string>
+    <string name="btn_language">Language</string>
+
+    <!-- Status lines -->
+    <string name="status_watch_folder">Watch folder: %1$s</string>
+    <string name="status_drive_folder">Drive folder: %1$s</string>
+    <string name="status_receive_folder">Receive folder: %1$s</string>
+    <string name="status_not_selected">(not selected yet)</string>
+    <string name="status_watch_state">Watching: %1$s</string>
+    <string name="status_receive_state">Receiving: %1$s</string>
+    <string name="status_on">On</string>
+    <string name="status_off">Off</string>
+    <string name="status_battery">Battery optimization: %1$s</string>
+    <string name="status_battery_exempt">Exempt</string>
+    <string name="status_battery_applied">Applied (exemption recommended)</string>
+    <string name="status_consecutive_failures">Consecutive failures: %1$d</string>
+    <string name="status_last_result">Last result: %1$s</string>
+    <string name="status_device_count">Sync devices: %1$d</string>
+
+    <!-- Pass summaries -->
+    <string name="summary_send">Checked %1$d · Uploaded %2$d · Already synced %3$d · Failed %4$d</string>
+    <string name="summary_receive">Checked %1$d · Received %2$d · Already have %3$d · Drive cleaned %4$d · Failed %5$d</string>
+
+    <!-- AppState defaults -->
+    <string name="default_no_sync_yet">No sync yet</string>
+    <string name="default_no_receive_yet">Nothing received yet</string>
+
+    <!-- Common -->
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_create">Create</string>
+    <string name="err_connect_failed">Connection failed</string>
+    <string name="msg_connected">Google connection confirmed</string>
+    <string name="msg_auth_confirmed">Google permission confirmed</string>
+    <string name="err_cannot_open_resolution">Couldn\'t open the permission screen</string>
+    <string name="err_auth_confirm_failed">Permission check failed</string>
+    <string name="err_folder_perm_save">Couldn\'t save the folder permission</string>
+    <string name="err_sync">Sync error</string>
+    <string name="err_receive">Receive error</string>
+
+    <!-- Battery -->
+    <string name="msg_battery_already_exempt">Already exempt from battery optimization</string>
+    <string name="log_battery_settings_opened">Opened the battery settings — set Sulhee FolderSync to \'Unrestricted\' in the list. The periodic sync (safety net) keeps running either way.</string>
+    <string name="err_battery_settings_open">Couldn\'t open the battery settings</string>
+
+    <!-- Drive folder picker -->
+    <string name="err_drive_folder_list">Couldn\'t list Drive folders</string>
+    <string name="picker_new_folder">＋ New folder</string>
+    <string name="picker_title_send">Send Drive folder</string>
+    <string name="picker_title_receive">Receive Drive folder</string>
+    <string name="new_folder_title">Create a new Drive folder</string>
+    <string name="new_folder_hint">New folder name</string>
+    <string name="msg_folder_name_empty">Enter a folder name</string>
+    <string name="msg_drive_folder_conflict">The send and receive Drive folders can\'t be the same folder</string>
+    <string name="err_drive_folder_create">Couldn\'t create the Drive folder</string>
+    <string name="msg_send_drive_folder_set">Send Drive folder set: %1$s</string>
+    <string name="msg_receive_drive_folder_set">Receive Drive folder set: %1$s</string>
+
+    <!-- Device count -->
+    <string name="device_count_title">How many devices do you sync with?</string>
+    <plurals name="device_count_item">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
+    <string name="log_device_count_set">Sync device count set to %1$d</string>
+
+    <!-- Prerequisite prompts -->
+    <string name="msg_pick_watch_folder_first">Choose the watch folder first</string>
+    <string name="msg_pick_send_drive_first">Choose the send Drive folder first</string>
+    <string name="msg_pick_receive_folder_first">Choose the receive folder first</string>
+    <string name="msg_pick_receive_drive_first">Choose the receive Drive folder first</string>
+
+    <!-- Toggles -->
+    <string name="msg_watch_started">Watching started</string>
+    <string name="msg_watch_stopped">Watching stopped</string>
+    <string name="msg_receive_started">Receiving started</string>
+    <string name="msg_receive_stopped">Receiving stopped</string>
+
+    <!-- Folder pick results -->
+    <string name="msg_phone_folder_conflict">The send and receive folders can\'t be the same folder</string>
+    <string name="msg_watch_folder_set">Watch folder set: %1$s</string>
+    <string name="msg_receive_folder_set">Receive folder set: %1$s</string>
+
+    <!-- Manual pass skips -->
+    <string name="log_manual_sync_skipped">Another sync is in progress — skipped this manual sync</string>
+    <string name="log_manual_receive_skipped">Another sync is in progress — skipped this manual receive</string>
+
+    <!-- Log share -->
+    <string name="logfile_header_title">FolderSync log</string>
+    <string name="logfile_app">App: Sulhee FolderSync %1$s</string>
+    <string name="logfile_device">Device: %1$s %2$s</string>
+    <string name="logfile_android">Android: %1$s (API %2$d)</string>
+    <string name="logfile_created">Created: %1$s</string>
+    <string name="logfile_empty">(no log yet)</string>
+    <string name="err_log_file_create">Couldn\'t create the log file</string>
+    <string name="share_subject">[FolderSync Log]</string>
+    <string name="share_text">[FolderSync Log] %1$s (to: @sulhee_log_bot)</string>
+    <string name="share_chooser_title">Send FolderSync log</string>
+    <string name="err_share_log">Couldn\'t send the log</string>
+    <string name="guide_message">Logs are received by the Telegram Sulhee Log bot (@sulhee_log_bot) by default.\n\nFirst time? Open the bot chat with [Open bot] and press Start — the bot will then appear in the share list, so you can send right away.\n\nYou can also send via GitHub Issues. Open [GitHub Issues], create an issue, and attach the log file.\n\nWhen you\'re ready, tap [Share] and pick the bot chat in the share sheet.</string>
+    <string name="btn_open_bot">Open bot</string>
+    <string name="btn_github_issues">GitHub Issues</string>
+    <string name="btn_share">Share</string>
+    <string name="err_open_link">Couldn\'t open the link: %1$s</string>
+
+    <!-- Language setting -->
+    <string name="lang_dialog_title">Language</string>
+
+    <!-- Notifications / background -->
+    <string name="channel_watcher">Folder watching</string>
+    <string name="channel_auth">Authorization alerts</string>
+    <string name="channel_fail">Sync failure alerts</string>
+    <string name="channel_result">Sync results</string>
+    <string name="notif_watching">Watching your folder</string>
+    <string name="err_watcher_tick">Watcher tick error</string>
+    <string name="err_transient_network">Can\'t reach the network — will retry automatically when it returns</string>
+    <string name="log_failure_alert_sent">Sync failed %1$d times in a row — sent a notification</string>
+    <string name="notif_failure_text">Sync failed %1$d times in a row — open the app and check the log</string>
+    <string name="err_auth_result_empty">Authorization result was empty</string>
+    <string name="err_token_empty">Token was empty</string>
+    <string name="log_auth_needed">Authorization needed — please open the app once</string>
+    <string name="notif_auth_text">Google authorization needed — please open the app once</string>
+    <!-- v2.2.5: transfer-result notifications — posted only by passes
+         that actually moved files (SyncNotifier). -->
+    <plurals name="notif_sent_files">
+        <item quantity="one">%d file sent to Drive</item>
+        <item quantity="other">%d files sent to Drive</item>
+    </plurals>
+    <plurals name="notif_received_files">
+        <item quantity="one">%d file arrived on your phone</item>
+        <item quantity="other">%d files arrived on your phone</item>
+    </plurals>
+    <string name="log_network_back">Network is back</string>
+    <string name="log_auth_refreshed">Authorization expired — retried with a fresh token</string>
+    <string name="err_auth_expired">Authorization expired — will reconnect next time</string>
+    <string name="err_safetynet_sync">Safety-net sync error</string>
+
+    <!-- Engine log / error lines -->
+    <string name="err_cannot_read_folder">Couldn\'t read the folder</string>
+    <string name="err_cannot_open_file">Couldn\'t open the file</string>
+    <string name="err_cannot_create_file">Couldn\'t create the file</string>
+    <string name="err_cannot_create_folder_arg">Couldn\'t create the folder: %1$s</string>
+    <string name="err_cannot_verify_created_folder">Couldn\'t verify the created folder: %1$s</string>
+    <string name="err_cannot_create_file_arg">Couldn\'t create the file: %1$s</string>
+    <string name="log_skipped_pending">Skipped (trashed/pending): %1$s</string>
+    <string name="log_failed_hold">Failed (held): %1$s — %2$s</string>
+    <string name="log_already_synced">Already synced (verified): %1$s</string>
+    <string name="log_verify_failed_kept">Verification failed (not deleted): %1$s</string>
+    <string name="log_verify_failed_renamed">Verification failed (not deleted): %1$s — Drive created it under a different name</string>
+    <string name="log_uploaded">Uploaded: %1$s</string>
+    <string name="log_deleted_from_phone">Deleted from phone: %1$s</string>
+    <string name="log_delete_failed_kept">Delete failed (file kept): %1$s</string>
+    <string name="log_delete_failed_kept_detail">Delete failed (file kept): %1$s — %2$s</string>
+    <string name="log_retention_cleaned">Past the retention period (%1$d days) — cleaned from Drive: %2$s</string>
+    <string name="log_retention_held">Past the retention period (%1$d days) but received by only %3$d/%4$d devices — kept: %2$s</string>
+    <string name="log_identity_unknown">Cannot confirm the file size — receipt tag and cleanup deferred: %1$s</string>
+    <string name="log_received_cleaned">Received: %1$s (received %2$d/%3$d, Drive cleaned)</string>
+    <string name="log_received">Received: %1$s (received %2$d/%3$d)</string>
+    <string name="log_receive_failed_hold">Receive failed (held): %1$s — %2$s</string>
+    <string name="log_receive_size_mismatch">Receive failed (size mismatch, deleted): %1$s</string>
+    <string name="log_verify_failed_deleted">Verification failed (deleted): %1$s</string>
+    <string name="log_tag_deferred_auth">Receipt-tag check deferred: authorization expired — Drive cleanup decisions are postponed this pass — %1$s</string>
+    <string name="log_tag_deferred_error">Receipt-tag check deferred: couldn\'t load tags — Drive cleanup decisions are postponed this pass — %1$s</string>
+    <string name="log_cleanup_refused">Cleanup failed (delete refused, will retry): %1$s</string>
+    <string name="log_cleanup_refused_count">Cleanup failed (delete refused, will retry): %1$s (received %2$d/%3$d)</string>
+    <string name="log_tag_write_failed">Receipt-tag write failed (cleanup held): %1$s — %2$s</string>
+    <string name="log_receive_deferred_mismatch">Receive held: %1$s — devices received different content, cleanup postponed</string>
+</resources>

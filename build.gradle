@@ -1,0 +1,10 @@
+buildscript {
+    repositories {
+        maven { url = new File(rootDir, '../localrepo').toURI() }
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.5.2'
+    }
+}
