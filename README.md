@@ -82,9 +82,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## Screenshots
 
-![Send](docs/screenshots/foldersync_send_public.png)
-![Receive](docs/screenshots/foldersync_receive_public.jpg)
-![Log](docs/screenshots/foldersync_log_public.png)
+<p><img src="docs/screenshots/foldersync_send_public.png" width="32%" alt="Send"> <img src="docs/screenshots/foldersync_receive_public.jpg" width="32%" alt="Receive"> <img src="docs/screenshots/foldersync_log_public.png" width="32%" alt="Log"></p>
 
 ## Support
 

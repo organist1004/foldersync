@@ -74,9 +74,7 @@ MIT. [LICENSE](LICENSE)를 봐 주세요.
 
 ## 스크린샷
 
-![보내기](docs/screenshots/foldersync_send_public.png)
-![받기](docs/screenshots/foldersync_receive_public.jpg)
-![로그](docs/screenshots/foldersync_log_public.png)
+<p><img src="docs/screenshots/foldersync_send_public.png" width="32%" alt="보내기"> <img src="docs/screenshots/foldersync_receive_public.jpg" width="32%" alt="받기"> <img src="docs/screenshots/foldersync_log_public.png" width="32%" alt="로그"></p>
 
 ## 후원
 
