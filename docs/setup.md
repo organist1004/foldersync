@@ -8,7 +8,7 @@
 
 ## 1. 설치
 
-1. Releases 페이지에서 최신 APK(`foldersync_v<버전>.apk`)를 폰으로 다운로드합니다.
+1. [Releases 페이지](https://github.com/organist1004/foldersync/releases/latest)에서 최신 APK(`foldersync_v<버전>.apk`)를 폰으로 다운로드합니다.
 2. 다운로드한 파일을 열면 "이 출처의 앱 설치 허용" 안내가 뜰 수 있습니다.
    파일을 여는 앱(Chrome 또는 파일 앱)에 **이 출처 허용**을 켜 주세요.
    설치가 끝나면 다시 꺼 두는 것을 권합니다.
