@@ -39,7 +39,7 @@ Store. Check that you downloaded it from the official Releases page.
 
 ## Setup (about 5 minutes)
 
-See the [setup guide](docs/setup.md). In short:
+See the [setup guide](docs/setup.en.md). In short:
 
 1. Connect your Google account once. FolderSync asks only for the
    `drive.file` permission — access to files and folders the app created or
