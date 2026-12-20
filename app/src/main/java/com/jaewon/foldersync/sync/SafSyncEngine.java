@@ -30,12 +30,21 @@ import java.util.List;
  * How MD5 verification works without the REST API: DocumentsContract
  * metadata carries no checksum, so after writing, the file is read
  * back through the provider and its MD5 is computed locally and
- * compared with the phone original. That is an end-to-end check of
- * the bytes the provider accepted — the same guarantee the REST
- * path got from Drive's server-reported md5Checksum. The ledger
- * guard on later passes re-checks existence + size (the content was
- * MD5-verified when the row was recorded), so read-back cost is
- * paid only for new uploads and name collisions.
+ * compared with the phone original.
+ *
+ * v2.2.12 — why that alone is no longer enough to delete: a provider
+ * (the Drive app) can satisfy the read-back from bytes it still
+ * holds locally and has NOT committed to the server. On 2026-12-20
+ * exactly that happened on a real device: the log said "Uploaded",
+ * the phone original was deleted, and the file never existed on
+ * Drive. So an upload (or a destination-side name match) now only
+ * records a PENDING ledger row and leaves the phone original in
+ * place. A later pass re-queries the destination, re-checks size
+ * AND MD5 by read-back, and only then promotes the row to verified
+ * and deletes the phone original. The verified-ledger guard (Guard
+ * 1) still re-checks existence + size on every pass, so a promoted
+ * row whose destination copy later vanishes falls back to a fresh
+ * upload instead of a blind delete.
  */
 public final class SafSyncEngine {
 
@@ -108,6 +117,40 @@ public final class SafSyncEngine {
         String docUriStr = docUri.toString();
         String md5 = md5Of(docUri);
 
+        // Guard 0 (v2.2.12): an earlier pass uploaded this content
+        // and its read-back matched, but the phone original was
+        // deliberately kept — the read-back may have been served
+        // from the provider's local, not-yet-committed bytes. Only
+        // this fresh re-check in a later pass (existence + size +
+        // MD5 read-back) promotes the row to verified and lets the
+        // original be deleted.
+        String pending = ledger.findPendingDriveId(docUriStr, size, md5);
+        if (pending != null) {
+            Uri pendingUri = Uri.parse(pending);
+            SafDriveTree.Child pendingStat = dest.stat(pendingUri);
+            if (pendingStat != null && !pendingStat.isDir()
+                    && pendingStat.size == size
+                    && md5.equals(md5Of(dest, pendingUri))) {
+                ledger.markVerified(docUriStr, size, md5);
+                logger.log(Lang.get(R.string.log_confirmed_synced, name));
+                deleteLocal(docUri, name, logger);
+                s.alreadySynced++;
+                return;
+            }
+            if (pendingStat != null) {
+                // The destination copy exists but no longer matches
+                // this content. Keep the phone original and the
+                // pending row; a later pass retries the confirmation.
+                s.failed++;
+                logger.log(Lang.get(R.string.log_confirm_failed_kept, name));
+                return;
+            }
+            // The destination copy is gone entirely (never
+            // committed): drop the stale pending row and fall through
+            // to the guards / a fresh upload.
+            ledger.remove(docUriStr, size, md5);
+        }
+
         // Guard 1: the ledger says this exact content was verified at
         // the destination before. In SAF mode the recorded "drive id"
         // is the destination document Uri. (Rows written by the REST
@@ -127,12 +170,14 @@ public final class SafSyncEngine {
 
         // Guard 2: destination-side lookup by name; a same-name file
         // only counts when its bytes read back with the same MD5.
+        // v2.2.12: a match here is recorded as PENDING, not verified
+        // — the read-back can come from provider-local bytes, so the
+        // phone original is deleted only when Guard 0 re-confirms
+        // the copy in a later pass.
         for (SafDriveTree.Child f : dest.findFilesByName(name)) {
             if (f.size == size && md5.equals(md5Of(dest, f.docUri))) {
-                ledger.record(docUriStr, name, size, md5, f.docUri.toString());
-                logger.log(Lang.get(R.string.log_already_synced, name));
-                deleteLocal(docUri, name, logger);
-                s.alreadySynced++;
+                ledger.recordPending(docUriStr, name, size, md5, f.docUri.toString());
+                logger.log(Lang.get(R.string.log_found_pending_confirm, name));
                 return;
             }
         }
@@ -173,10 +218,14 @@ public final class SafSyncEngine {
             logger.log(Lang.get(R.string.log_verify_failed_kept, name));
             return;
         }
-        ledger.record(docUriStr, name, size, md5, created.toString());
+        // v2.2.12: the read-back above proves the provider accepted
+        // the bytes, not that they reached the server. Record the
+        // upload as PENDING and keep the phone original; Guard 0 of
+        // a later pass re-confirms the copy at the destination and
+        // only then deletes the original.
+        ledger.recordPending(docUriStr, name, size, md5, created.toString());
         s.uploaded++;
-        logger.log(Lang.get(R.string.log_uploaded, name));
-        deleteLocal(docUri, name, logger);
+        logger.log(Lang.get(R.string.log_uploaded_pending_confirm, name));
     }
 
     private void deleteLocal(Uri docUri, String name, Logger logger) {

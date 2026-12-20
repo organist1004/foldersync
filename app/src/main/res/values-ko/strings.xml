@@ -183,6 +183,10 @@
     <string name="log_verify_failed_kept">검증 실패(삭제 안 함): %1$s</string>
     <string name="log_verify_failed_renamed">검증 실패(삭제 안 함): %1$s — 드라이브가 다른 이름으로 만들었어요</string>
     <string name="log_uploaded">업로드 완료: %1$s</string>
+    <string name="log_uploaded_pending_confirm">업로드 완료(다음 동기화에서 드라이브 확인 후 삭제): %1$s</string>
+    <string name="log_found_pending_confirm">드라이브에서 발견(다음 동기화에서 확인 후 삭제): %1$s</string>
+    <string name="log_confirmed_synced">드라이브 확인 완료(검증됨): %1$s</string>
+    <string name="log_confirm_failed_kept">확인 실패(삭제 안 함): %1$s</string>
     <string name="log_deleted_from_phone">폰에서 삭제: %1$s</string>
     <string name="log_delete_failed_kept">삭제 실패(파일 유지): %1$s</string>
     <string name="log_delete_failed_kept_detail">삭제 실패(파일 유지): %1$s — %2$s</string>

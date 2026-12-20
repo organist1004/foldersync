@@ -189,6 +189,10 @@
     <string name="log_verify_failed_kept">Verification failed (not deleted): %1$s</string>
     <string name="log_verify_failed_renamed">Verification failed (not deleted): %1$s — Drive created it under a different name</string>
     <string name="log_uploaded">Uploaded: %1$s</string>
+    <string name="log_uploaded_pending_confirm">Uploaded (kept on phone until a later pass confirms it on Drive): %1$s</string>
+    <string name="log_found_pending_confirm">Found on Drive (kept on phone until a later pass confirms it): %1$s</string>
+    <string name="log_confirmed_synced">Confirmed on Drive (verified): %1$s</string>
+    <string name="log_confirm_failed_kept">Confirmation failed (not deleted): %1$s</string>
     <string name="log_deleted_from_phone">Deleted from phone: %1$s</string>
     <string name="log_delete_failed_kept">Delete failed (file kept): %1$s</string>
     <string name="log_delete_failed_kept_detail">Delete failed (file kept): %1$s — %2$s</string>
