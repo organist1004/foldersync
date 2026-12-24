@@ -74,6 +74,7 @@
     <string name="err_cannot_open_resolution">권한 화면을 열 수 없어요</string>
     <string name="err_auth_confirm_failed">권한 확인 실패</string>
     <string name="err_folder_perm_save">폴더 권한 저장 실패</string>
+    <string name="err_folder_perm_bits">폴더 권한에 읽기와 쓰기가 모두 포함되지 않았어요 — 폴더를 다시 선택해 주세요</string>
     <string name="err_sync">동기화 오류</string>
     <string name="err_receive">받기 오류</string>
 
@@ -122,6 +123,14 @@
     <!-- 수동 패스 건너뜀 -->
     <string name="log_manual_sync_skipped">다른 동기화가 진행 중이라 이번 수동 동기화는 건너뛰었어요</string>
     <string name="log_manual_receive_skipped">다른 동기화가 진행 중이라 이번 수동 받기는 건너뛰었어요</string>
+
+    <!-- v2.2.14: 패스 생존 신호 — 버튼을 누르면, 패스가 시작되면 반드시 한 줄 남긴다 -->
+    <string name="log_manual_receive_pressed">받기 버튼을 눌렀어요 — 받기 패스를 시작합니다</string>
+    <string name="log_receive_pass_started">받기 패스를 시작했어요</string>
+    <string name="log_gate_stolen">이전 패스가 %1$d분 넘게 끝나지 않아 패스 자리를 회수했어요</string>
+    <string name="log_safetynet_gate_skipped">%1$s 패스가 %2$d분째 진행 중이라 이번 자동 패스는 건너뛰었어요</string>
+    <string name="log_auth_no_answer">인증이 응답하지 않아 이번 받기는 토큰 없이 진행해요 (태그 판정은 다음 패스로 미뤄요)</string>
+    <string name="err_provider_timeout">드라이브 제공자가 %1$d초 안에 응답하지 않았어요 (%2$s)</string>
 
     <!-- 로그 공유 -->
     <string name="logfile_header_title">폴더싱크 로그</string>
@@ -204,4 +213,14 @@
     <string name="log_cleanup_refused_count">정리 실패(삭제 거부됨, 다음에 다시 시도): %1$s (수신 %2$d/%3$d)</string>
     <string name="log_tag_write_failed">수신 태그 기록 실패(정리 보류): %1$s — %2$s</string>
     <string name="log_receive_deferred_mismatch">받기 보류: %1$s — 기기마다 받은 내용이 달라 정리를 미뤘어요</string>
+    <string name="log_listing_refreshed">드라이브 폴더 목록이 아직 불러오는 중이라 %1$d초 기다려 새로고침된 목록으로 확인했어요</string>
+    <string name="log_listing_still_loading">드라이브 폴더 목록이 %1$d초가 지나도 불러오는 중이라 이번 패스는 캐시된 목록으로 확인했어요 — 새 파일은 다음 패스에 보일 수 있어요</string>
+    <string name="log_listing_refresh_round">드라이브 폴더 목록 새로고침을 요청해 %1$d초 기다려 갱신된 목록으로 확인했어요</string>
+    <string name="log_receive_pass_summary">받기 패스 완료: 본 파일 %1$d개, 새로 받음 %2$d개, 이미 있음 %3$d개, 정리 %4$d개, 실패 %5$d개 (목록: %6$s)</string>
+    <string name="log_listing_state_refreshed">새로고침됨</string>
+    <string name="log_listing_state_cached">캐시</string>
+    <string name="log_listing_state_stale">불러오는 중이라 캐시 목록 사용</string>
+    <string name="log_folder_name_cached">드라이브 폴더 이름을 읽지 못해 수신 태그에 지난번에 확인한 이름을 썼어요</string>
+    <string name="log_stale_local_delete_failed">로컬 사본을 지우지 못했어요: %1$s — 다음 패스에서 다시 시도해요</string>
+    <string name="log_tag_delete_failed">오래된 수신 태그 파일을 지우지 못했어요: %1$s</string>
 </resources>

@@ -84,12 +84,27 @@ public final class SafetyNetWorker extends Worker {
             // scheduled; a quiet no-op is the correct outcome.
             return Result.success();
         }
-        if (!PassGate.tryEnter()) {
+        PassGate.Handle gate = PassGate.tryEnter("safetynet");
+        if (gate == null) {
             // A watcher tick or a manual sync is already passing over
             // the folder; it sees the same files, so nothing is lost.
+            // v2.2.14: but the skip is LOGGED now — up to 2.2.13 this
+            // silent return is why a wedged gate looked exactly like
+            // "the auto passes just stopped" (2026-12-24).
+            try {
+                state.appendLog(Lang.get(R.string.log_safetynet_gate_skipped,
+                        String.valueOf(PassGate.currentOwner()),
+                        (int) PassGate.heldMinutes()));
+            } catch (Throwable ignored) {
+                // Logging itself must never crash the worker.
+            }
             return Result.success();
         }
         try {
+            if (gate.stolenHeldMinutes >= 0) {
+                state.appendLog(Lang.get(R.string.log_gate_stolen,
+                        (int) gate.stolenHeldMinutes));
+            }
             Result result = Result.success();
             if (needSend) {
                 // v2.1: SAF destinations skip authorization entirely.
@@ -119,7 +134,7 @@ public final class SafetyNetWorker extends Worker {
             }
             return Result.failure();
         } finally {
-            PassGate.exit();
+            PassGate.exit(gate.token);
         }
     }
 

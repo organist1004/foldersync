@@ -102,6 +102,12 @@ public final class MainActivity extends Activity {
      *  cache with (WatcherService / SafetyNetWorker), so a token
      *  obtained in the foreground is trusted for the same window. */
     private static final long TOKEN_TTL_MS = 50 * 60_000L;
+    /** v2.2.14: same pre-expiry margin the background passes use
+     *  when deciding a cached token is still good. */
+    private static final long TOKEN_MARGIN_MS = 2 * 60_000L;
+    /** v2.2.14: how long a manual SAF receive waits for the
+     *  authorization Task to answer before proceeding token-less. */
+    private static final long AUTH_WATCHDOG_MS = 20_000L;
 
     // v2.2.2: UI 언어 정책(Lang) — 수동 선택 > 시스템 로케일(ko) >
     // 영어. attachBaseContext에서 감싼 컨텍스트를 설치하므로 이
@@ -842,6 +848,12 @@ public final class MainActivity extends Activity {
     }
 
     private void receiveNow() {
+        // v2.2.14: the press itself always leaves a log line, before
+        // any guard, authorization or pass — up to 2.2.13 a press
+        // could vanish without a trace when the auth Task never
+        // answered (2026-12-24), which read as "the button is dead".
+        state.appendLog(getString(R.string.log_manual_receive_pressed));
+        refresh();
         if (state.receiveTreeUri() == null) {
             toastLog(getString(R.string.msg_pick_receive_folder_first));
             return;
@@ -857,26 +869,78 @@ public final class MainActivity extends Activity {
     }
 
     private void authorizeThen(int action) {
-        DriveAuth.authorize(this, new DriveAuth.Callback() {
-            @Override public void onToken(String token) {
-                cacheToken(token);
-                if (action == ACTION_SYNC) runPass(token);
-                else if (action == ACTION_RECEIVE_SAF) runSafReceivePass(token);
-                else runReceivePass(token);
+        // v2.2.14: SAF 받기는 백그라운드 패스와 같은 규칙 — 아직
+        // 유효한 캐시 토큰이 있으면 인증을 새로 돌리지 않고 바로
+        // 그 토큰으로 패스를 시작한다. 인증 왕복이 수동 받기의
+        // 첫 관문일 이유가 없다 (다운로드는 원래 토큰 불필요).
+        if (action == ACTION_RECEIVE_SAF) {
+            String cached = state.validAccessToken(TOKEN_MARGIN_MS);
+            if (cached != null) {
+                runSafReceivePass(cached);
+                return;
             }
-            @Override public void onNeedsResolution(android.content.IntentSender sender) {
-                pendingAfterAuth = true;
-                pendingAction = action;
-                startResolution(sender);
+        }
+        // v2.2.14: SAF 받기 한정 워치독. DriveAuth의 Task가 성공·
+        // 실패 어느 쪽으로도 답하지 않는 경우가 있다 (2026-12-24
+        // 실측: 버튼을 눌러도 로그 한 줄 없이 무반응). 20초가
+        // 지나면 토큰 없이 받기를 진행하고 그 사실을 로그에
+        // 남긴다 — 늦게 도착한 인증 결과는 토큰 캐시만 채우고
+        // 패스를 중복 실행하지 않는다.
+        final java.util.concurrent.atomic.AtomicBoolean fired =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final android.os.Handler watchdog = new android.os.Handler(
+                android.os.Looper.getMainLooper());
+        final Runnable noAnswer = () -> {
+            if (fired.compareAndSet(false, true)) {
+                state.appendLog(getString(R.string.log_auth_no_answer));
+                runSafReceivePass(null);
             }
-            @Override public void onError(Exception e) {
+        };
+        if (action == ACTION_RECEIVE_SAF) {
+            watchdog.postDelayed(noAnswer, AUTH_WATCHDOG_MS);
+        }
+        try {
+            DriveAuth.authorize(this, new DriveAuth.Callback() {
+                @Override public void onToken(String token) {
+                    if (!fired.compareAndSet(false, true)) {
+                        // 워치독이 먼저 진행한 뒤의 늦은 답 — 토큰만
+                        // 캐시에 넣어 다음 패스가 쓰게 한다.
+                        cacheToken(token);
+                        return;
+                    }
+                    watchdog.removeCallbacks(noAnswer);
+                    cacheToken(token);
+                    if (action == ACTION_SYNC) runPass(token);
+                    else if (action == ACTION_RECEIVE_SAF) runSafReceivePass(token);
+                    else runReceivePass(token);
+                }
+                @Override public void onNeedsResolution(android.content.IntentSender sender) {
+                    if (!fired.compareAndSet(false, true)) return;
+                    watchdog.removeCallbacks(noAnswer);
+                    pendingAfterAuth = true;
+                    pendingAction = action;
+                    startResolution(sender);
+                }
+                @Override public void onError(Exception e) {
+                    if (!fired.compareAndSet(false, true)) return;
+                    watchdog.removeCallbacks(noAnswer);
+                    state.appendError(getString(R.string.err_connect_failed), e);
+                    // v2.2: SAF 받기는 인증이 실패해도 다운로드 자체는
+                    // 진행한다 (정리 판정만 다음 패스로 보류).
+                    if (action == ACTION_RECEIVE_SAF) runSafReceivePass(null);
+                    else refresh();
+                }
+            });
+        } catch (Exception e) {
+            // v2.2.14: authorize 자체가 동기적으로 던지는 경우도
+            // 무반응으로 끝내지 않는다.
+            if (fired.compareAndSet(false, true)) {
+                watchdog.removeCallbacks(noAnswer);
                 state.appendError(getString(R.string.err_connect_failed), e);
-                // v2.2: SAF 받기는 인증이 실패해도 다운로드 자체는
-                // 진행한다 (정리 판정만 다음 패스로 보류).
                 if (action == ACTION_RECEIVE_SAF) runSafReceivePass(null);
                 else refresh();
             }
-        });
+        }
     }
 
     private void startResolution(android.content.IntentSender sender) {
@@ -936,6 +1000,13 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
+    /** v2.2.15: both bits of a tree grant, verified at pick time. */
+    private static boolean hasReadWriteGrant(int flags) {
+        int need = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        return (flags & need) == need;
+    }
+
     /** Safety net follows whichever direction is still active. */
     private void updateSafetyNet() {
         SafetyNetScheduler.cancelAll(this);
@@ -962,6 +1033,15 @@ public final class MainActivity extends Activity {
             int flags = data.getFlags()
                     & (Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            // v2.2.15: verify the grant actually carries both bits
+            // before persisting it (Sulhwa source review,
+            // 2026-12-24). A partial grant used to be saved as-is,
+            // leaving a folder that looked configured but could
+            // not be read or written when a pass reached it.
+            if (!hasReadWriteGrant(flags)) {
+                toastLog(getString(R.string.err_folder_perm_bits));
+                return;
+            }
             try {
                 getContentResolver().takePersistableUriPermission(treeUri, flags);
             } catch (Exception e) {
@@ -993,6 +1073,12 @@ public final class MainActivity extends Activity {
             int flags = data.getFlags()
                     & (Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            // v2.2.15: same grant verification as the local-tree
+            // pick above — both bits, or the pick is refused.
+            if (!hasReadWriteGrant(flags)) {
+                toastLog(getString(R.string.err_folder_perm_bits));
+                return;
+            }
             try {
                 getContentResolver().takePersistableUriPermission(treeUri, flags);
             } catch (Exception e) {
@@ -1064,11 +1150,14 @@ public final class MainActivity extends Activity {
             // v1.7: share the process-wide pass slot with the watcher
             // and the safety net — overlapping scans are the known
             // duplicate-upload race, so a manual sync defers instead.
-            if (!PassGate.tryEnter()) {
+            // v2.2.14: a stale hold is stolen, and the steal is logged.
+            PassGate.Handle gate = PassGate.tryEnter("manual");
+            if (gate == null) {
                 state.appendLog(getString(R.string.log_manual_sync_skipped));
                 runOnUiThread(this::refresh);
                 return;
             }
+            logGateSteal(gate);
             try {
                 DriveClient drive = new DriveClient(token);
                 // v2.0.1: 목적지는 사용자가 고른 드라이브 폴더.
@@ -1087,7 +1176,7 @@ public final class MainActivity extends Activity {
                 }
                 state.recordFailure();
             } finally {
-                PassGate.exit();
+                PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
         });
@@ -1096,11 +1185,13 @@ public final class MainActivity extends Activity {
     private void runReceivePass(String token) {
         Uri treeUri = Uri.parse(state.receiveTreeUri());
         bg.execute(() -> {
-            if (!PassGate.tryEnter()) {
+            PassGate.Handle gate = PassGate.tryEnter("manual");
+            if (gate == null) {
                 state.appendLog(getString(R.string.log_manual_receive_skipped));
                 runOnUiThread(this::refresh);
                 return;
             }
+            logGateSteal(gate);
             try {
                 DriveClient drive = new DriveClient(token);
                 ReceiveEngine engine = new ReceiveEngine(this);
@@ -1117,7 +1208,7 @@ public final class MainActivity extends Activity {
                 }
                 state.recordFailure();
             } finally {
-                PassGate.exit();
+                PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
         });
@@ -1129,11 +1220,13 @@ public final class MainActivity extends Activity {
         Uri treeUri = Uri.parse(state.treeUri());
         Uri driveTreeUri = Uri.parse(state.sendDriveTreeUri());
         bg.execute(() -> {
-            if (!PassGate.tryEnter()) {
+            PassGate.Handle gate = PassGate.tryEnter("manual");
+            if (gate == null) {
                 state.appendLog(getString(R.string.log_manual_sync_skipped));
                 runOnUiThread(this::refresh);
                 return;
             }
+            logGateSteal(gate);
             try {
                 SafSyncEngine engine = new SafSyncEngine(this);
                 SafSyncEngine.Summary s = engine.runOnce(
@@ -1145,7 +1238,7 @@ public final class MainActivity extends Activity {
                 state.appendError(getString(R.string.err_sync), e);
                 state.recordFailure();
             } finally {
-                PassGate.exit();
+                PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
         });
@@ -1158,11 +1251,13 @@ public final class MainActivity extends Activity {
         // 다운로드만 하고 정리 판정은 다음 패스로 미룬다.
         DriveClient drive = token != null ? new DriveClient(token) : null;
         bg.execute(() -> {
-            if (!PassGate.tryEnter()) {
+            PassGate.Handle gate = PassGate.tryEnter("manual");
+            if (gate == null) {
                 state.appendLog(getString(R.string.log_manual_receive_skipped));
                 runOnUiThread(this::refresh);
                 return;
             }
+            logGateSteal(gate);
             try {
                 SafReceiveEngine engine = new SafReceiveEngine(this);
                 SafReceiveEngine.Summary s = engine.runOnce(
@@ -1179,10 +1274,19 @@ public final class MainActivity extends Activity {
                 state.appendError(getString(R.string.err_receive), e);
                 state.recordFailure();
             } finally {
-                PassGate.exit();
+                PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
         });
+    }
+
+    /** v2.2.14: a manual pass that had to steal the pass slot from
+     *  a wedged predecessor says so in the log. */
+    private void logGateSteal(PassGate.Handle gate) {
+        if (gate.stolenHeldMinutes >= 0) {
+            state.appendLog(getString(R.string.log_gate_stolen,
+                    (int) gate.stolenHeldMinutes));
+        }
     }
 
     private void toastLog(String line) {

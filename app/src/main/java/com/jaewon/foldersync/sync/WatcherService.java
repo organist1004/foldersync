@@ -108,12 +108,21 @@ public final class WatcherService extends Service {
         // if a safety-net or manual pass is already scanning the
         // folder, this tick skips (the other pass sees the same
         // files, so nothing is lost).
-        if (!PassGate.tryEnter()) return;
+        // v2.2.14: a stale hold is stolen instead (PassGate), and
+        // the steal is logged — a wedged pass must never again
+        // silence every component without a trace.
+        PassGate.Handle gate = PassGate.tryEnter("watcher");
+        if (gate == null) return;
         if (!running.compareAndSet(false, true)) {
-            PassGate.exit();
+            PassGate.exit(gate.token);
             return;
         }
         try {
+            if (gate.stolenHeldMinutes >= 0) {
+                new AppState(this).appendLog(Lang.get(
+                        R.string.log_gate_stolen,
+                        (int) gate.stolenHeldMinutes));
+            }
             tick();
         } catch (Throwable t) {
             // Next pass retries; nothing is deleted on failure paths.
@@ -134,7 +143,7 @@ public final class WatcherService extends Service {
             }
         } finally {
             running.set(false);
-            PassGate.exit();
+            PassGate.exit(gate.token);
         }
     }
 

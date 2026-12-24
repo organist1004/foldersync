@@ -76,6 +76,7 @@
     <string name="err_cannot_open_resolution">Couldn\'t open the permission screen</string>
     <string name="err_auth_confirm_failed">Permission check failed</string>
     <string name="err_folder_perm_save">Couldn\'t save the folder permission</string>
+    <string name="err_folder_perm_bits">The folder permission did not include both read and write — please pick the folder again</string>
     <string name="err_sync">Sync error</string>
     <string name="err_receive">Receive error</string>
 
@@ -125,6 +126,14 @@
     <!-- Manual pass skips -->
     <string name="log_manual_sync_skipped">Another sync is in progress — skipped this manual sync</string>
     <string name="log_manual_receive_skipped">Another sync is in progress — skipped this manual receive</string>
+
+    <!-- v2.2.14: pass liveness — a press and a pass start always leave a line -->
+    <string name="log_manual_receive_pressed">Receive button pressed — starting a receive pass</string>
+    <string name="log_receive_pass_started">Receive pass started</string>
+    <string name="log_gate_stolen">The previous pass never finished (%1$d min) — taking over the pass slot</string>
+    <string name="log_safetynet_gate_skipped">Auto pass skipped — the %1$s pass has been running for %2$d min</string>
+    <string name="log_auth_no_answer">Authorization did not answer — running this receive without a token (tag decisions deferred)</string>
+    <string name="err_provider_timeout">Drive provider did not respond within %1$d s (%2$s)</string>
 
     <!-- Log share -->
     <string name="logfile_header_title">FolderSync log</string>
@@ -210,4 +219,14 @@
     <string name="log_cleanup_refused_count">Cleanup failed (delete refused, will retry): %1$s (received %2$d/%3$d)</string>
     <string name="log_tag_write_failed">Receipt-tag write failed (cleanup held): %1$s — %2$s</string>
     <string name="log_receive_deferred_mismatch">Receive held: %1$s — devices received different content, cleanup postponed</string>
+    <string name="log_listing_refreshed">Drive folder list was still loading — waited %1$d s and used the refreshed list</string>
+    <string name="log_listing_still_loading">Drive folder list was still loading after %1$d s — this pass used the cached list; new files may only appear on a later pass</string>
+    <string name="log_listing_refresh_round">Drive folder list refreshed on request — waited %1$d s for the provider to sync</string>
+    <string name="log_receive_pass_summary">Receive pass done: %1$d seen, %2$d new, %3$d already had, %4$d cleaned up, %5$d failed (list: %6$s)</string>
+    <string name="log_listing_state_refreshed">refreshed</string>
+    <string name="log_listing_state_cached">cached</string>
+    <string name="log_listing_state_stale">still loading, cached list used</string>
+    <string name="log_folder_name_cached">Drive folder name could not be read — receipt tags use the last known name for this folder</string>
+    <string name="log_stale_local_delete_failed">Could not delete the local copy of %1$s — it will be retried on a later pass</string>
+    <string name="log_tag_delete_failed">Could not delete an old receipt tag file: %1$s</string>
 </resources>

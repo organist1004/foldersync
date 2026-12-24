@@ -2,8 +2,13 @@ package com.jaewon.foldersync.sync;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 
 import com.jaewon.foldersync.R;
@@ -11,7 +16,11 @@ import com.jaewon.foldersync.R;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * v2.1: a Drive folder the user picked with the system document
@@ -30,6 +39,43 @@ import java.util.List;
  *
  * Only root-level children are handled, mirroring the REST engines'
  * flat-folder model.
+ *
+ * Freshness (v2.2.13): Google Drive's DocumentsProvider answers
+ * child listings from its on-device cache and refreshes that cache
+ * from the server ASYNCHRONOUSLY — the platform contract is that a
+ * still-loading listing's cursor carries
+ * {@link DocumentsContract#EXTRA_LOADING} and the provider calls
+ * notifyChange on the children URI once fresh data lands (this is
+ * what makes the system picker show a spinner, then swap in the
+ * new listing). Up to 2.2.12 every listing here was a one-shot
+ * query that never honoured that contract, so a pass consumed
+ * whatever stale snapshot the cache held: files uploaded to Drive
+ * from another client stayed invisible pass after pass until the
+ * user opened the Drive app and pull-refreshed the folder, which
+ * forces the provider to sync (real-device report, 2026-12-23 —
+ * the same provider-cache staleness this project already met on
+ * the pre-2.2 SAF receipt tags, 2026-12-17). {@link #listChildrenOf}
+ * now waits out the loading state — one refresh() request, then
+ * observe-and-requery rounds inside a per-instance budget — so a
+ * pass decides on the freshest listing the provider can give.
+ * The wait only engages when a provider actually reports loading;
+ * providers that answer synchronously behave exactly as before,
+ * and a listing that never finishes loading falls back to the
+ * last snapshot (no worse than 2.2.12, and logged by the caller
+ * via {@link #lastListingStillLoading()}).
+ *
+ * v2.2.15 closes the hole 2.2.13 left: the wait — and with it the
+ * only refresh() request — engaged ONLY when a listing arrived
+ * with EXTRA_LOADING=true. A provider whose cache is stale but
+ * whose sync has not even started reports loading=false, so no
+ * pass ever asked it to refresh and the stale snapshot fed every
+ * pass forever (2026-12-24: files uploaded from another client
+ * stayed invisible for over an hour of passes). The first listing
+ * of a pass now requests a refresh UNCONDITIONALLY and briefly
+ * observes for the answer, and freshness is tracked per children
+ * URI — up to 2.2.14 one instance-wide flag let a pre-listing
+ * (the receipts-folder scan) mark the pass fresh, so the file
+ * listing that actually decided the pass could skip its wait.
  */
 public final class SafDriveTree {
 
@@ -66,9 +112,45 @@ public final class SafDriveTree {
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
     };
 
+    /** v2.2.13: one observe-and-requery round waits at most this
+     *  long for the provider's change notification. */
+    private static final long FRESH_WAIT_ROUND_MS = 45_000L;
+    /** v2.2.15: the unconditional refresh round that opens a pass
+     *  watches this long for the provider's answer before deciding
+     *  the cache it already returned is what the provider has. */
+    private static final long REFRESH_GRACE_MS = 8_000L;
+    /** v2.2.13: total freshness-wait budget per tree instance (one
+     *  instance serves one pass), shared by every listing call so
+     *  stacked listings can never hold a pass hostage. */
+    private static final long FRESH_WAIT_BUDGET_MS = 120_000L;
+
     private final Context context;
     private final Uri treeUri;
     private final String rootDocId;
+
+    /** v2.2.15: children URIs (string form) for which this pass
+     *  already obtained a non-loading listing — later listings of
+     *  the same URI skip the wait. Per-URI since 2.2.15: freshness
+     *  is a property of the listing that was actually read, never
+     *  of "some listing earlier in the pass". */
+    private final Set<String> freshUris = new HashSet<>();
+    /** v2.2.15: this pass already made its unconditional refresh
+     *  request (exactly one per pass, on its first listing). */
+    private boolean refreshRequested;
+    /** v2.2.15: a freshness round in this pass demonstrably
+     *  changed the listing (a change notification arrived, the
+     *  rows changed, or a loading wait completed). */
+    private volatile boolean listingWasRefreshed;
+    /** v2.2.15: how long the unconditional refresh round took to
+     *  produce a changed listing, 0 when it changed nothing. */
+    private volatile long lastRefreshWaitMs;
+    /** v2.2.13: freshness deadline (uptimeMillis), set on first wait. */
+    private long freshDeadlineMs;
+    /** v2.2.13: how long the last loading-wait lasted, 0 if none. */
+    private volatile long lastListingWaitMs;
+    /** v2.2.13: the last waited-on listing was STILL loading when
+     *  the budget ran out — decisions used a possibly stale snapshot. */
+    private volatile boolean lastListingStillLoading;
 
     public SafDriveTree(Context context, Uri treeUri) {
         this.context = context.getApplicationContext();
@@ -88,10 +170,19 @@ public final class SafDriveTree {
     public String rootName() {
         Uri rootUri = DocumentsContract.buildDocumentUriUsingTree(
                 treeUri, rootDocId);
-        try (Cursor c = cr().query(rootUri,
-                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                null, null, null)) {
-            if (c != null && c.moveToFirst()) return c.getString(0);
+        try {
+            // v2.2.14: bounded like every provider call (ProviderIo);
+            // a timeout lands in the catch and reads as "no name",
+            // and the listing call that follows surfaces it properly.
+            return ProviderIo.withTimeout("rootName",
+                    ProviderIo.QUERY_TIMEOUT_MS, () -> {
+                        try (Cursor c = cr().query(rootUri,
+                                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                                null, null, null)) {
+                            if (c != null && c.moveToFirst()) return c.getString(0);
+                        }
+                        return null;
+                    });
         } catch (Exception ignored) {
         }
         return null;
@@ -108,16 +199,233 @@ public final class SafDriveTree {
 
     /** Children of an arbitrary directory inside this tree. */
     public List<Child> listChildrenOf(String parentDocId) throws Exception {
-        List<Child> out = new ArrayList<>();
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
                 treeUri, parentDocId);
+        Listing listing = queryChildren(childrenUri);
+        // v2.2.15: the first listing of a pass asks the provider
+        // to refresh UNCONDITIONALLY — up to 2.2.14 refresh() lived
+        // inside the loading wait, so a provider sitting on a stale
+        // cache with EXTRA_LOADING=false never got the request and
+        // no pass could ever heal itself (2026-12-24 diagnosis).
+        if (!refreshRequested) {
+            refreshRequested = true;
+            listing = refreshAndObserve(childrenUri, listing);
+        }
+        // v2.2.15: the loading wait is keyed to THIS listing's URI.
+        // Up to 2.2.14 one instance-wide flag let any earlier
+        // listing (e.g. the receipts-folder scan) stand in for the
+        // freshness of the file listing that decides the pass.
+        if (listing.loading
+                && !freshUris.contains(childrenUri.toString())) {
+            listing = waitForFreshListing(childrenUri, listing);
+        }
+        if (!listing.loading) {
+            freshUris.add(childrenUri.toString());
+        }
+        return listing.rows;
+    }
+
+    /** Ask the provider to refresh this URI (API 26+; a provider
+     *  that does not support refresh just returns false). */
+    private void requestRefresh(Uri childrenUri) {
+        try {
+            cr().refresh(childrenUri, null, null);
+        } catch (Exception ignored) {
+            // Refresh is a hint on top of the loading contract,
+            // never a requirement — the observe rounds are.
+        }
+    }
+
+    /**
+     * v2.2.15: the unconditional refresh round that opens every
+     * pass. Asks the provider to sync this URI's cache from the
+     * server, then watches briefly for the answer: a change
+     * notification means fresh rows landed, so the listing is
+     * re-queried; silence for the whole grace window means the
+     * cache the first query returned is what the provider has —
+     * it is re-queried once anyway (some providers land a refresh
+     * without notifying) and the round ends. When the round
+     * demonstrably changed the listing, {@link
+     * #listingWasRefreshed()} and {@link #lastRefreshWaitMs()} say
+     * so, so the caller can log that the pass decided on refreshed
+     * data rather than on the cache snapshot it started with.
+     */
+    private Listing refreshAndObserve(Uri childrenUri, Listing listing) {
+        long start = SystemClock.uptimeMillis();
+        String before = fingerprint(listing);
+        requestRefresh(childrenUri);
+        CountDownLatch changed = new CountDownLatch(1);
+        ContentObserver observer = new ContentObserver(
+                new Handler(Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                changed.countDown();
+            }
+        };
+        boolean notified = false;
+        cr().registerContentObserver(childrenUri, false, observer);
+        try {
+            notified = changed.await(REFRESH_GRACE_MS,
+                    TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            try {
+                cr().unregisterContentObserver(observer);
+            } catch (Exception ignored) {
+            }
+        }
+        Listing current = listing;
+        try {
+            current = queryChildren(childrenUri);
+        } catch (Exception e) {
+            // A failed re-query keeps the snapshot we already
+            // hold — the same rule as the loading wait below.
+            current = listing;
+        }
+        if (notified || !before.equals(fingerprint(current))) {
+            listingWasRefreshed = true;
+            lastRefreshWaitMs = SystemClock.uptimeMillis() - start;
+        }
+        return current;
+    }
+
+    /** Row identity for change detection across two listings. */
+    private static String fingerprint(Listing listing) {
+        StringBuilder sb = new StringBuilder();
+        for (Child ch : listing.rows) {
+            sb.append(ch.docId).append('|')
+                    .append(ch.size).append('|')
+                    .append(ch.lastModifiedMs).append(';');
+        }
+        return sb.toString();
+    }
+
+    /** One raw children query: the rows plus the provider's
+     *  async-loading flag (DocumentsContract.EXTRA_LOADING). */
+    private static final class Listing {
+        final List<Child> rows;
+        final boolean loading;
+        Listing(List<Child> rows, boolean loading) {
+            this.rows = rows;
+            this.loading = loading;
+        }
+    }
+
+    /**
+     * v2.2.14: every raw listing goes through ProviderIo's timeout.
+     * An unbounded ContentResolver.query into a wedged Drive
+     * provider is what froze the 2026-12-24 receive pass before it
+     * could log a single line; now the query fails loudly instead.
+     */
+    private Listing queryChildren(Uri childrenUri) throws Exception {
+        return ProviderIo.withTimeout("listChildren",
+                ProviderIo.QUERY_TIMEOUT_MS,
+                () -> queryChildrenRaw(childrenUri));
+    }
+
+    private Listing queryChildrenRaw(Uri childrenUri) throws Exception {
+        List<Child> out = new ArrayList<>();
+        boolean loading = false;
         try (Cursor c = cr().query(childrenUri, PROJECTION, null, null, null)) {
             if (c == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_read_folder));
+            Bundle extras = c.getExtras();
+            if (extras != null) {
+                loading = extras.getBoolean(
+                        DocumentsContract.EXTRA_LOADING, false);
+            }
             while (c.moveToNext()) {
                 out.add(readRow(c));
             }
         }
-        return out;
+        return new Listing(out, loading);
+    }
+
+    /**
+     * v2.2.13: honour the provider's async-loading contract. Ask
+     * the provider to refresh, then observe the children URI and
+     * re-query each time it reports a change, until a listing
+     * arrives that is no longer loading or this instance's wait
+     * budget runs out. Runs on the caller's (background pass)
+     * thread; the returned listing is the freshest one seen, and
+     * {@link #lastListingWaitMs()} / {@link #lastListingStillLoading()}
+     * describe what happened so the caller can log it.
+     */
+    private Listing waitForFreshListing(Uri childrenUri, Listing listing) {
+        long start = SystemClock.uptimeMillis();
+        if (freshDeadlineMs == 0L) {
+            freshDeadlineMs = start + FRESH_WAIT_BUDGET_MS;
+        }
+        // Ask the provider to refresh this URI (API 26+; a provider
+        // that does not support refresh just returns false).
+        requestRefresh(childrenUri);
+        Listing current = listing;
+        while (current.loading) {
+            long remainMs = freshDeadlineMs - SystemClock.uptimeMillis();
+            if (remainMs <= 0L) break;
+            CountDownLatch changed = new CountDownLatch(1);
+            ContentObserver observer = new ContentObserver(
+                    new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    changed.countDown();
+                }
+            };
+            cr().registerContentObserver(childrenUri, false, observer);
+            try {
+                changed.await(Math.min(FRESH_WAIT_ROUND_MS, remainMs),
+                        TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } finally {
+                try {
+                    cr().unregisterContentObserver(observer);
+                } catch (Exception ignored) {
+                }
+            }
+            try {
+                current = queryChildren(childrenUri);
+            } catch (Exception e) {
+                // A failed re-query keeps the snapshot we already
+                // hold — stale data is a delay, never a decision
+                // hazard for the engines' verified rules.
+                break;
+            }
+        }
+        lastListingWaitMs = SystemClock.uptimeMillis() - start;
+        lastListingStillLoading = current.loading;
+        if (!current.loading) {
+            // v2.2.15: the wait produced the fresh listing.
+            listingWasRefreshed = true;
+        }
+        return current;
+    }
+
+    /** v2.2.15: true when a freshness round in this pass — the
+     *  unconditional refresh, or a loading wait — demonstrably
+     *  changed the listing the pass decides on. */
+    public boolean listingWasRefreshed() {
+        return listingWasRefreshed;
+    }
+
+    /** v2.2.15: milliseconds the unconditional refresh round took
+     *  to produce a changed listing (0 when it changed nothing). */
+    public long lastRefreshWaitMs() {
+        return lastRefreshWaitMs;
+    }
+
+    /** v2.2.13: milliseconds the most recent freshness wait took
+     *  (0 when no listing ever reported loading). */
+    public long lastListingWaitMs() {
+        return lastListingWaitMs;
+    }
+
+    /** v2.2.13: true when the wait budget ran out while the
+     *  provider was still loading — the listing in use may be a
+     *  stale cache snapshot. */
+    public boolean lastListingStillLoading() {
+        return lastListingStillLoading;
     }
 
     private Child readRow(Cursor c) {

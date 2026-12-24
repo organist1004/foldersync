@@ -94,6 +94,22 @@ import java.util.Map;
  * refreshed to the new MD5. Since v2.2.9 the "already have" fast
  * path also re-hashes the local copy against the recorded MD5 —
  * a tag is never asserted on a record alone.
+ *
+ * Listing freshness (v2.2.13): the listing this detection runs on
+ * comes from the Drive provider's on-device cache, which refreshes
+ * asynchronously — see {@link SafDriveTree}. Up to 2.2.12 a pass
+ * consumed the stale snapshot as-is, so a file newly uploaded from
+ * another client could stay invisible for pass after pass until
+ * the Drive app was manually refreshed (2026-12-23). The tree now
+ * waits out the provider's loading state before this engine sees
+ * the listing; when the wait budget still runs out mid-load, the
+ * pass proceeds on the cached listing and logs that it did.
+ * v2.2.15: the tree additionally opens every pass with an
+ * unconditional refresh request (a stale cache that never reports
+ * loading otherwise never heals), and every pass now ends with a
+ * one-line summary — seen / new / already-have / cleaned / failed
+ * plus the listing state — so an empty pass and a stuck pass no
+ * longer look identical in the log.
  */
 public final class SafReceiveEngine {
 
@@ -141,6 +157,13 @@ public final class SafReceiveEngine {
                            DriveClient drive, Logger logger)
             throws Exception {
         Summary s = new Summary();
+        // v2.2.14: the pass announces itself before ANY provider or
+        // network call. Up to 2.2.13 the first possible log line sat
+        // behind three provider queries and the tag-channel open, so
+        // a pass that wedged there (2026-12-24) left no trace at
+        // all — "the button does nothing" was indistinguishable
+        // from "the pass never started".
+        logger.log(Lang.get(R.string.log_receive_pass_started));
         // Pre-2.2 SAF receipt tags may sit in ANY folder named
         // .foldersync-receipts inside the picked tree (Drive allows
         // duplicate names). They are no longer read or written —
@@ -155,6 +178,28 @@ public final class SafReceiveEngine {
         String myId = state.deviceId();
         long now = System.currentTimeMillis();
         String folderName = src.rootName();
+        // v2.2.15: the folder name scopes every receipt-tag key
+        // (scopedName below). rootName() answers null on ANY
+        // provider failure, and the bare-name fallback then scopes
+        // this pass differently from a pass that read the name —
+        // the two scopes never share tags, so one transient failure
+        // could strand this device's receipts in the wrong scope
+        // (Sulhwa source review, 2026-12-24). Remember the last
+        // name actually read for this tree and fall back to it;
+        // only a tree whose name was never read uses the bare file
+        // name, on every device identically. A successful read
+        // always replaces the cache, so a genuine rename is picked
+        // up on the next healthy pass.
+        String folderNameKey = "rootName:" + treeUri;
+        if (folderName != null && !folderName.isEmpty()) {
+            records.edit().putString(folderNameKey, folderName).apply();
+        } else {
+            String cachedName = records.getString(folderNameKey, null);
+            if (cachedName != null && !cachedName.isEmpty()) {
+                folderName = cachedName;
+                logger.log(Lang.get(R.string.log_folder_name_cached));
+            }
+        }
 
         // v2.2: open the API tag channel. Any failure here defers
         // every tag-based decision for the whole pass (rule 5) —
@@ -180,6 +225,38 @@ public final class SafReceiveEngine {
         }
 
         List<SafDriveTree.Child> files = src.listChildren();
+        // v2.2.13: surface what the freshness wait did — a pass
+        // that decided on a still-loading (cached) listing is the
+        // one place "new file not seen yet" can legitimately come
+        // from now, and the log must say so when it happens.
+        if (src.lastListingWaitMs() > 0) {
+            long waitedSec = (src.lastListingWaitMs() + 999) / 1000;
+            if (src.lastListingStillLoading()) {
+                logger.log(Lang.get(R.string.log_listing_still_loading,
+                        waitedSec));
+            } else {
+                logger.log(Lang.get(R.string.log_listing_refreshed,
+                        waitedSec));
+            }
+        }
+        // v2.2.15: the tree's unconditional refresh round also
+        // proves freshness — say so when it changed the listing,
+        // and fix the listing state the end-of-pass summary will
+        // report (refreshed / cached / still loading).
+        if (src.listingWasRefreshed() && src.lastRefreshWaitMs() > 0
+                && src.lastListingWaitMs() == 0) {
+            logger.log(Lang.get(R.string.log_listing_refresh_round,
+                    (src.lastRefreshWaitMs() + 999) / 1000));
+        }
+        final String listingState;
+        if (src.lastListingStillLoading()) {
+            listingState = Lang.get(R.string.log_listing_state_stale);
+        } else if (src.listingWasRefreshed()
+                || src.lastListingWaitMs() > 0) {
+            listingState = Lang.get(R.string.log_listing_state_refreshed);
+        } else {
+            listingState = Lang.get(R.string.log_listing_state_cached);
+        }
         Map<String, LocalDoc> local = listLocal(treeUri);
         for (SafDriveTree.Child f : files) {
             if (f.isDir()) continue; // includes the receipts folder itself
@@ -259,7 +336,8 @@ public final class SafReceiveEngine {
                     // Rule 3: every declared device holds the same bytes.
                     if (src.delete(f.docUri)) {
                         store.deleteTagsFor(scoped);
-                        deleteTags(src, safTagFiles, f.name, f.docId, md5);
+                        deleteTags(src, safTagFiles, f.name, f.docId, md5,
+                                logger);
                         records.edit().remove(f.docId).apply();
                         s.cleaned++;
                         logger.log(Lang.get(R.string.log_received_cleaned,
@@ -286,6 +364,17 @@ public final class SafReceiveEngine {
                 logger.log(Lang.get(R.string.log_receive_failed_hold, f.name, shortMsg(e)));
             }
         }
+        // v2.2.15: every pass ends with a one-line summary — the
+        // 2.2.14 start line's counterpart. Up to 2.2.14 a pass that
+        // saw an empty or all-known listing logged nothing after
+        // its start line, so a healthy empty pass and a pass stuck
+        // on a stale cache were indistinguishable in the log; that
+        // is how the 2026-12-24 defect hid for over an hour. The
+        // counts live in the Summary the callers store, but until
+        // now no caller ever wrote them to the log.
+        logger.log(Lang.get(R.string.log_receive_pass_summary,
+                s.seen, s.received, s.alreadyHave, s.cleaned, s.failed,
+                listingState));
         return s;
     }
 
@@ -313,10 +402,26 @@ public final class SafReceiveEngine {
         ContentResolver cr = context.getContentResolver();
         LocalDoc existing = local.get(f.name);
         Record rec = readRecord(f.docId);
+        // v2.2.15: a provider may report no size (f.size == -1).
+        // The fast path then leans on the recorded download size —
+        // the identity this device verified when it fetched the
+        // bytes — and the local copy's size only counts when the
+        // provider reports one. The MD5 re-hash inside remains the
+        // actual verification either way, so a size the provider
+        // never reported can no longer quietly fail (or fake) the
+        // match on a bare -1 == -1.
+        boolean sizeMatches;
+        if (f.size >= 0) {
+            sizeMatches = rec != null && existing != null
+                    && rec.size == f.size && existing.size == f.size;
+        } else {
+            sizeMatches = rec != null && existing != null
+                    && rec.size >= 0
+                    && (existing.size < 0 || existing.size == rec.size);
+        }
         if (existing != null && rec != null && rec.md5 != null
-                && rec.size == f.size
-                && rec.lastModifiedMs == f.lastModifiedMs
-                && existing.size == f.size) {
+                && sizeMatches
+                && rec.lastModifiedMs == f.lastModifiedMs) {
             // v2.2.9: the fast path used to return the recorded
             // MD5 on the strength of the record alone (name-keyed
             // local file + size/mtime match), so a receipt tag
@@ -339,7 +444,15 @@ public final class SafReceiveEngine {
         }
         if (existing != null) {
             // Stale or unverified copy: replace it wholesale.
-            DocumentsContract.deleteDocument(cr, existing.docUri);
+            // v2.2.15: check the delete (Sulhwa source review,
+            // 2026-12-24) — a refused delete leaves the stale copy
+            // in place, and the create below may then land under a
+            // provider-renamed duplicate instead of replacing it;
+            // that must not pass silently.
+            if (!DocumentsContract.deleteDocument(cr, existing.docUri)) {
+                logger.log(Lang.get(
+                        R.string.log_stale_local_delete_failed, f.name));
+            }
             local.remove(f.name);
         }
         String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
@@ -363,13 +476,25 @@ public final class SafReceiveEngine {
             out.flush();
         }
         if (f.size >= 0 && written != f.size) {
-            DocumentsContract.deleteDocument(cr, docUri);
+            // v2.2.15: check the partial copy's delete too — if it
+            // is refused, the partial stays and the next pass meets
+            // it as a stale copy; log that here, not silently.
+            if (!DocumentsContract.deleteDocument(cr, docUri)) {
+                logger.log(Lang.get(
+                        R.string.log_stale_local_delete_failed, f.name));
+            }
             s.failed++;
             logger.log(Lang.get(R.string.log_receive_size_mismatch, f.name));
             return null;
         }
         String md5 = hex(md.digest());
-        writeRecord(f.docId, f.size, f.lastModifiedMs, md5);
+        // v2.2.15: record the provider-reported size when there is
+        // one, otherwise the bytes actually written — never -1, so
+        // the record stays a usable identity for providers that
+        // report no size (and the tag key's size fallback in
+        // runOnce resolves to the real byte count).
+        writeRecord(f.docId, f.size >= 0 ? f.size : written,
+                f.lastModifiedMs, md5);
         local.put(f.name, new LocalDoc(docUri, written));
         s.received++;
         return md5;
@@ -435,7 +560,8 @@ public final class SafReceiveEngine {
     private void deleteTags(SafDriveTree src,
                             List<SafDriveTree.Child> tagFiles,
                             String fileName, String myDocId,
-                            String md5OrNull) throws Exception {
+                            String md5OrNull, Logger logger)
+            throws Exception {
         java.util.Iterator<SafDriveTree.Child> it = tagFiles.iterator();
         while (it.hasNext()) {
             SafDriveTree.Child tag = it.next();
@@ -453,7 +579,15 @@ public final class SafReceiveEngine {
                 mine = myDocId != null && isTagFor(tag.name, myDocId);
             }
             if (mine) {
-                src.delete(tag.docUri);
+                // v2.2.15: a refused tag delete is logged, not
+                // silent (Sulhwa source review, 2026-12-24) — the
+                // orphan stays in Drive and the next pass's sweep
+                // meets it again; the in-memory index drops it
+                // either way, as before.
+                if (!src.delete(tag.docUri)) {
+                    logger.log(Lang.get(R.string.log_tag_delete_failed,
+                            tag.name));
+                }
                 it.remove();
             }
         }
@@ -550,32 +684,38 @@ public final class SafReceiveEngine {
     }
 
     private Map<String, LocalDoc> listLocal(Uri treeUri) throws Exception {
-        Map<String, LocalDoc> out = new LinkedHashMap<>();
         ContentResolver cr = context.getContentResolver();
         String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
                 treeUri, rootDocId);
-        try (Cursor c = cr.query(childrenUri, new String[]{
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
-            if (c == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_read_folder));
-            while (c.moveToNext()) {
-                String docId = c.getString(0);
-                String name = c.getString(1);
-                long size = c.isNull(2) ? -1 : c.getLong(2);
-                String mime = c.getString(3);
-                if (name == null
-                        || DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    continue;
-                }
-                out.put(name, new LocalDoc(
-                        DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
-                        size));
-            }
-        }
-        return out;
+        // v2.2.14: same ProviderIo bound as the Drive-side listings —
+        // this query runs before the per-file loop, so an unbounded
+        // hang here would freeze the pass just as silently.
+        return ProviderIo.withTimeout("listLocal",
+                ProviderIo.QUERY_TIMEOUT_MS, () -> {
+                    Map<String, LocalDoc> out = new LinkedHashMap<>();
+                    try (Cursor c = cr.query(childrenUri, new String[]{
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_SIZE,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                        if (c == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_read_folder));
+                        while (c.moveToNext()) {
+                            String docId = c.getString(0);
+                            String name = c.getString(1);
+                            long size = c.isNull(2) ? -1 : c.getLong(2);
+                            String mime = c.getString(3);
+                            if (name == null
+                                    || DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                                continue;
+                            }
+                            out.put(name, new LocalDoc(
+                                    DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                                    size));
+                        }
+                    }
+                    return out;
+                });
     }
 
     /** v2.2.9: MD5 of a local document's current bytes. */
