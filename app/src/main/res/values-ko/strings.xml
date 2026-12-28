@@ -254,4 +254,7 @@
     <string name="log_migration_saf_to_rest">기존 SAF 기록을 REST 폴더 선조회로 전환 확인 중: %1$s</string>
     <string name="picker_parent_root">내 드라이브 루트</string>
     <string name="picker_parent_title">상위 폴더 선택</string>
+    <string name="update_btn_update_now">지금 업데이트</string>
+    <string name="update_btn_changelog">변경 내용</string>
+    <string name="update_btn_view_notice">안내 보기</string>
 </resources>

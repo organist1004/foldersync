@@ -120,6 +120,10 @@ public final class Stage2AndUpdateCheckerTest {
         check(!UploadSafetyPolicy.isMigrationMatch(512, "deadbeef", 512, "deadbeef", true),
                 "trashed file in new REST folder must not satisfy migration match");
         check(!com.jaewon.foldersync.sync.SyncEngine.PRESERVE_LOCAL_ONLY,
-                "PRESERVE_LOCAL_ONLY released by Jaewon final release approval (v2.3.4, 2026-12-28)");
+                "SyncEngine.PRESERVE_LOCAL_ONLY must be false after 2026-12-28 Jaewon approval");
+        check(com.jaewon.foldersync.sync.SyncEngine.ENABLE_QUARANTINE_DELETE,
+                "2-stage 7-day quarantine delete must stay enabled");
+        check(com.jaewon.foldersync.sync.SafSyncEngine.PRESERVE_LOCAL_ONLY,
+                "Deprecated SafSyncEngine hard lock must remain true");
     }
 }

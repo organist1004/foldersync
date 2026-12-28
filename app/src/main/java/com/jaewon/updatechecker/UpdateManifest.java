@@ -91,6 +91,7 @@ public final class UpdateManifest {
         public final String effectiveSeverity;
         public final boolean escalatedToUrgent;
         public final String noticeId;
+        public final String type;
         public final int platformBuild;
         public final String titleKo;
         public final String titleEn;
@@ -108,6 +109,7 @@ public final class UpdateManifest {
             this.effectiveSeverity = effectiveSeverity;
             this.escalatedToUrgent = escalatedToUrgent;
             this.noticeId = m.noticeId;
+            this.type = m.type;
             this.platformBuild = p != null ? p.latestBuild : 0;
             this.titleKo = m.titleKo;
             this.titleEn = m.titleEn;
@@ -131,6 +133,10 @@ public final class UpdateManifest {
 
         public boolean isUrgent() {
             return SEVERITY_URGENT.equals(effectiveSeverity);
+        }
+
+        public boolean isNotice() {
+            return TYPE_NOTICE.equals(type);
         }
     }
 

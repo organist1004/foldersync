@@ -124,6 +124,7 @@ public final class MainActivity extends Activity {
 
     private AppState state;
     private TextView statusView;
+    private LinearLayout releaseBanner;
     private TextView receiveStatusView;
     private TextView logView;
     private Button watchToggle;
@@ -187,6 +188,17 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(APP_BG);
 
         root.addView(buildHeader());
+
+        // v2.3.4: 상단 고정 공지/업데이트 배너 (말글 llReleaseBanner 패턴 통일, 모달 다이얼로그 없음).
+        releaseBanner = new LinearLayout(this);
+        releaseBanner.setOrientation(LinearLayout.VERTICAL);
+        releaseBanner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bannerLp.setMargins(dp(12), dp(8), dp(12), 0);
+        releaseBanner.setLayoutParams(bannerLp);
+        root.addView(releaseBanner);
 
         FrameLayout content = new FrameLayout(this);
         content.setLayoutParams(new LinearLayout.LayoutParams(
@@ -412,7 +424,7 @@ public final class MainActivity extends Activity {
         statusCard.addView(cardTitle(getString(R.string.send_card_title)));
         statusView = bodyText(14);
         statusCard.addView(statusView);
-        if (SafSyncEngine.PRESERVE_LOCAL_ONLY || SyncEngine.PRESERVE_LOCAL_ONLY) {
+        if (SyncEngine.PRESERVE_LOCAL_ONLY) {
             statusCard.addView(noteText(getString(R.string.send_note_preserve_mode)));
         }
         col.addView(statusCard);
@@ -1679,21 +1691,7 @@ public final class MainActivity extends Activity {
             if (decision.escalatedToUrgent) {
                 msg.append("\n\n").append(getString(R.string.update_urgent_note));
             }
-            AlertDialog.Builder b = new AlertDialog.Builder(this)
-                    .setTitle(title)
-                    .setMessage(msg.toString())
-                    .setNegativeButton(R.string.update_btn_dismiss, (d, w) ->
-                            UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild));
-            if (!decision.downloadUrl.isEmpty()) {
-                b.setPositiveButton(R.string.update_btn_download, (d, w) -> {
-                    UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild);
-                    openUrl(decision.downloadUrl);
-                });
-            }
-            if (!decision.notesUrl.isEmpty()) {
-                b.setNeutralButton(R.string.update_btn_notes, (d, w) -> openUrl(decision.notesUrl));
-            }
-            b.show();
+            showReleaseBanner(decision, title, msg.toString());
         });
 
         if (manual) {
@@ -1703,5 +1701,106 @@ public final class MainActivity extends Activity {
             UpdateChecker.checkOnLaunchIfDue(this, UpdateChecker.FOLDERSYNC_MANIFEST_URL,
                     UpdateChecker.PLATFORM_ANDROID, versionName(), versionCode(), cb);
         }
+    }
+
+    private void hideReleaseBanner() {
+        if (releaseBanner != null) {
+            releaseBanner.setVisibility(View.GONE);
+            releaseBanner.removeAllViews();
+        }
+    }
+
+    private void showReleaseBanner(UpdateManifest.UpdateDecision decision,
+                                   String headerLabel, String bodyText) {
+        if (releaseBanner == null) return;
+        releaseBanner.removeAllViews();
+        boolean urgent = decision.isUrgent();
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(urgent ? 0xFFFDF2F2 : 0xFFF2EEFA);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), urgent ? 0xFFC62828 : PRIMARY);
+        releaseBanner.setBackground(bg);
+        releaseBanner.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(headerLabel);
+        titleView.setTextSize(13);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(urgent ? 0xFFB71C1C : DEEP);
+        releaseBanner.addView(titleView);
+
+        TextView bodyView = new TextView(this);
+        bodyView.setText(bodyText);
+        bodyView.setTextSize(12.5f);
+        bodyView.setTextColor(0xFF2B2438);
+        bodyView.setPadding(0, dp(4), 0, dp(8));
+        releaseBanner.addView(bodyView);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setGravity(Gravity.END);
+
+        if (decision.isNotice()) {
+            String noticeLink = !decision.notesUrl.isEmpty()
+                    ? decision.notesUrl : decision.downloadUrl;
+            if (!noticeLink.isEmpty()) {
+                btnRow.addView(bannerButton(getString(R.string.update_btn_view_notice),
+                        urgent ? 0xFFB71C1C : PRIMARY, true, v -> {
+                            UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild);
+                            hideReleaseBanner();
+                            openUrl(noticeLink);
+                        }));
+            }
+        } else {
+            if (!decision.downloadUrl.isEmpty()) {
+                btnRow.addView(bannerButton(getString(R.string.update_btn_update_now),
+                        urgent ? 0xFFB71C1C : PRIMARY, true, v -> {
+                            UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild);
+                            hideReleaseBanner();
+                            openUrl(decision.downloadUrl);
+                        }));
+            }
+            if (!decision.notesUrl.isEmpty()) {
+                btnRow.addView(bannerButton(getString(R.string.update_btn_changelog),
+                        urgent ? 0xFFB71C1C : DEEP, false, v -> openUrl(decision.notesUrl)));
+            }
+        }
+
+        btnRow.addView(bannerButton(getString(R.string.update_btn_dismiss),
+                0xFF5A5268, false, v -> {
+                    UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild);
+                    hideReleaseBanner();
+                }));
+
+        releaseBanner.addView(btnRow);
+        releaseBanner.setVisibility(View.VISIBLE);
+    }
+
+    private TextView bannerButton(String label, int color, boolean filled,
+                                  View.OnClickListener onClick) {
+        TextView btn = new TextView(this);
+        btn.setText(label);
+        btn.setTextSize(12);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(8));
+        if (filled) {
+            bg.setColor(color);
+            btn.setTextColor(Color.WHITE);
+        } else {
+            bg.setColor(Color.TRANSPARENT);
+            bg.setStroke(dp(1), color);
+            btn.setTextColor(color);
+        }
+        btn.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(6), 0, 0, 0);
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(onClick);
+        return btn;
     }
 }

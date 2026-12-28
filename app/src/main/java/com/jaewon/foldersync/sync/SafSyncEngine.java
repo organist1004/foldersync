@@ -50,7 +50,7 @@ import java.util.List;
 public final class SafSyncEngine {
 
     /** v2.2.17 Stage 1 emergency lock: never delete phone originals. */
-    public static final boolean PRESERVE_LOCAL_ONLY = false;
+    public static final boolean PRESERVE_LOCAL_ONLY = true;
 
     public interface Logger {
         void log(String line);

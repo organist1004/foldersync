@@ -260,4 +260,7 @@
     <string name="log_migration_saf_to_rest">Migrating legacy SAF ledger entry to REST lookup: %1$s</string>
     <string name="picker_parent_root">My Drive root</string>
     <string name="picker_parent_title">Choose parent folder</string>
+    <string name="update_btn_update_now">Update now</string>
+    <string name="update_btn_changelog">Changes</string>
+    <string name="update_btn_view_notice">View notice</string>
 </resources>
