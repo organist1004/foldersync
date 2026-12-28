@@ -214,7 +214,8 @@ public final class WatcherService extends Service {
         Uri treeUri = Uri.parse(treeStr);
         // v2.1: a SAF-picked Drive destination needs no OAuth token —
         // the provider mediates access with the persisted tree grant.
-        if (state.sendSafMode()) {
+        // v2.3.1: 보내기(Upload)는 REST(SyncEngine)로 단일화 — SAF 보내기 분기 비활성.
+        if (false) {
             runSafPass(state, treeUri);
             return;
         }

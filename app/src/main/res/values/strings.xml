@@ -17,6 +17,7 @@
 
     <!-- Send tab -->
     <string name="send_card_title">Send · Phone → Cloud Drive</string>
+    <string name="send_note_preserve_mode">Preserve mode active — local deletion paused</string>
     <string name="btn_sync_now">Sync now</string>
     <string name="btn_connect_check">Check Google connection / Grant permission</string>
     <string name="btn_pick_watch_folder">Choose watch folder</string>
@@ -48,6 +49,18 @@
     <string name="status_drive_folder">Drive folder: %1$s</string>
     <string name="status_receive_folder">Receive folder: %1$s</string>
     <string name="status_not_selected">(not selected yet)</string>
+    <string name="status_folder_unknown">(unnamed)</string>
+    <string name="status_folder_trashed">%1$s (in Trash)</string>
+    <string name="status_folder_missing">%1$s (deleted/unavailable)</string>
+    <string name="status_folder_cached">%1$s (last known)</string>
+    <string name="btn_refresh_folder_names">Refresh folder names</string>
+    <string name="log_folder_renamed">Folder renamed (%1$s): %2$s → %3$s</string>
+    <string name="log_folder_trashed">Folder is in Trash (%1$s): %2$s</string>
+    <string name="log_folder_missing">Folder not found (%1$s): %2$s</string>
+    <string name="label_send_local">Send local</string>
+    <string name="label_send_drive">Send Drive</string>
+    <string name="label_receive_local">Receive local</string>
+    <string name="label_receive_drive">Receive Drive</string>
     <string name="status_watch_state">Watching: %1$s</string>
     <string name="status_receive_state">Receiving: %1$s</string>
     <string name="status_on">On</string>
@@ -203,6 +216,7 @@
     <string name="log_confirmed_synced">Confirmed on Drive (verified): %1$s</string>
     <string name="log_confirm_failed_kept">Confirmation failed (not deleted): %1$s</string>
     <string name="log_deleted_from_phone">Deleted from phone: %1$s</string>
+    <string name="log_preserve_local_kept">Preserve mode: local original kept: %1$s</string>
     <string name="log_delete_failed_kept">Delete failed (file kept): %1$s</string>
     <string name="log_delete_failed_kept_detail">Delete failed (file kept): %1$s — %2$s</string>
     <string name="log_retention_cleaned">Past the retention period (%1$d days) — cleaned from Drive: %2$s</string>
@@ -229,4 +243,21 @@
     <string name="log_folder_name_cached">Drive folder name could not be read — receipt tags use the last known name for this folder</string>
     <string name="log_stale_local_delete_failed">Could not delete the local copy of %1$s — it will be retried on a later pass</string>
     <string name="log_tag_delete_failed">Could not delete an old receipt tag file: %1$s</string>
+    <string name="log_confirm_cooldown_wait">Waiting for confirmation cooldown before re-checking: %1$s</string>
+    <string name="log_quarantined">Moved to quarantine (2-stage delete): %1$s</string>
+    <string name="log_quarantine_failed_kept">Quarantine copy failed (original kept): %1$s</string>
+    <string name="log_quarantine_purged">Expired quarantine copy removed: %1$s</string>
+    <string name="btn_check_update">Check for updates</string>
+    <string name="update_dialog_title_normal">Update / Notice</string>
+    <string name="update_dialog_title_urgent">Important Update Required</string>
+    <string name="update_up_to_date">You are up to date</string>
+    <string name="update_check_failed">Couldn\'t check for updates</string>
+    <string name="update_btn_download">Download</string>
+    <string name="update_btn_notes">Release notes</string>
+    <string name="update_btn_dismiss">Dismiss</string>
+    <string name="update_urgent_note">This version is below the minimum safe version — please update right away.</string>
+    <string name="log_saf_send_disabled">SAF send path is disabled in v2.3.1 — using REST upload</string>
+    <string name="log_migration_saf_to_rest">Migrating legacy SAF ledger entry to REST lookup: %1$s</string>
+    <string name="picker_parent_root">My Drive root</string>
+    <string name="picker_parent_title">Choose parent folder</string>
 </resources>

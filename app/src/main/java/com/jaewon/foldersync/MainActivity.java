@@ -28,17 +28,21 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 
 import com.jaewon.foldersync.drive.DriveClient;
 import com.jaewon.foldersync.sync.AppState;
+import com.jaewon.foldersync.sync.FolderNameResolver;
 import com.jaewon.foldersync.sync.Lang;
 import com.jaewon.foldersync.sync.PassGate;
 import com.jaewon.foldersync.sync.ReceiveEngine;
 import com.jaewon.foldersync.sync.SafDriveTree;
 import com.jaewon.foldersync.sync.SafReceiveEngine;
 import com.jaewon.foldersync.sync.SafSyncEngine;
+import com.jaewon.updatechecker.UpdateChecker;
+import com.jaewon.updatechecker.UpdateManifest;
 import com.jaewon.foldersync.sync.SafetyNetScheduler;
 import com.jaewon.foldersync.sync.SyncEngine;
 import com.jaewon.foldersync.sync.WatcherService;
@@ -129,6 +133,13 @@ public final class MainActivity extends Activity {
     private final TextView[] tabLabels = new TextView[3];
     private int currentTab = 0;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    // v2.2.16: live folder names resolved from current URI/ID (Board Row 104).
+    private volatile FolderNameResolver.Resolved liveSendLocal;
+    private volatile FolderNameResolver.Resolved liveSendDrive;
+    private volatile FolderNameResolver.Resolved liveReceiveLocal;
+    private volatile FolderNameResolver.Resolved liveReceiveDrive;
+    private final java.util.concurrent.atomic.AtomicBoolean refreshingNames =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean pendingAfterAuth;
     private int pendingAction = ACTION_NONE;
 
@@ -138,6 +149,7 @@ public final class MainActivity extends Activity {
         state = new AppState(this);
         setContentView(buildUi());
         refresh();
+        checkForUpdates(false);
         // v1.6: 감시가 켜져 있는데 서비스가 죽어 있는 경우(시스템 종료·최근 앱
         // 정리 등)를 앱 실행만으로 복구한다. start는 멱등 — 서비스가 살아 있으면
         // onCreate가 다시 불리지 않아 스케줄러가 중복되지 않는다.
@@ -160,6 +172,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        refreshFolderNamesAsync(false);
     }
 
     // ---------------- UI ----------------
@@ -399,6 +412,9 @@ public final class MainActivity extends Activity {
         statusCard.addView(cardTitle(getString(R.string.send_card_title)));
         statusView = bodyText(14);
         statusCard.addView(statusView);
+        if (SafSyncEngine.PRESERVE_LOCAL_ONLY || SyncEngine.PRESERVE_LOCAL_ONLY) {
+            statusCard.addView(noteText(getString(R.string.send_note_preserve_mode)));
+        }
         col.addView(statusCard);
 
         LinearLayout actions = card();
@@ -407,6 +423,8 @@ public final class MainActivity extends Activity {
         actions.addView(outlineButton(getString(R.string.btn_pick_watch_folder), v -> pickFolder()));
         actions.addView(outlineButton(getString(R.string.btn_pick_drive_folder),
                 v -> pickDriveFolder(true)));
+        actions.addView(outlineButton(getString(R.string.btn_refresh_folder_names),
+                v -> refreshFolderNamesAsync(true)));
         watchToggle = outlineButton("", v -> toggleWatch());
         actions.addView(watchToggle);
         // v2.0.2: background ticks can be throttled while the app is
@@ -437,6 +455,8 @@ public final class MainActivity extends Activity {
         actions.addView(outlineButton(getString(R.string.btn_pick_receive_folder), v -> pickReceiveFolder()));
         actions.addView(outlineButton(getString(R.string.btn_pick_drive_folder),
                 v -> pickDriveFolder(false)));
+        actions.addView(outlineButton(getString(R.string.btn_refresh_folder_names),
+                v -> refreshFolderNamesAsync(true)));
         actions.addView(outlineButton(getString(R.string.btn_device_count), v -> pickDeviceCount()));
         receiveToggle = outlineButton("", v -> toggleReceive());
         actions.addView(receiveToggle);
@@ -458,6 +478,8 @@ public final class MainActivity extends Activity {
         // v2.2.2: 언어 설정 — 시스템 기본값 / English / 한국어.
         settingsCard.addView(outlineButton(getString(R.string.btn_language),
                 v -> pickLanguage()));
+        settingsCard.addView(outlineButton(getString(R.string.btn_check_update),
+                v -> checkForUpdates(true)));
         col.addView(settingsCard);
 
         LinearLayout logCard = card();
@@ -514,16 +536,23 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         if (statusView == null) return;
-        String folder = state.treeLabel();
-        String notSelected = getString(R.string.status_not_selected);
+        String sendLocalFallback = state.treeLabel();
+        String sendLocalDisplay = state.treeUri() == null
+                ? getString(R.string.status_not_selected)
+                : FolderNameResolver.format(this, liveSendLocal, sendLocalFallback);
         StringBuilder sb = new StringBuilder();
         sb.append(getString(R.string.status_watch_folder,
-                folder == null ? notSelected : folder)).append('\n');
+                sendLocalDisplay)).append('\n');
         // v2.1: SAF 트리가 지정돼 있으면 그 이름이 우선이다.
-        String sendDrive = state.sendSafMode()
+        // v2.2.16: live display name resolved by current URI/ID.
+        boolean sendReady = state.sendDriveReady();
+        String sendDriveFallback = state.sendSafMode()
                 ? state.sendDriveTreeLabel() : state.sendDriveFolderName();
+        String sendDriveDisplay = !sendReady
+                ? getString(R.string.status_not_selected)
+                : FolderNameResolver.format(this, liveSendDrive, sendDriveFallback);
         sb.append(getString(R.string.status_drive_folder,
-                sendDrive == null ? notSelected : sendDrive)).append('\n');
+                sendDriveDisplay)).append('\n');
         sb.append(getString(R.string.status_watch_state,
                 getString(state.watching()
                         ? R.string.status_on : R.string.status_off))).append('\n');
@@ -538,14 +567,21 @@ public final class MainActivity extends Activity {
         watchToggle.setText(state.watching()
                 ? R.string.btn_watch_off : R.string.btn_watch_on);
 
-        String rFolder = state.receiveTreeLabel();
+        String recvLocalFallback = state.receiveTreeLabel();
+        String recvLocalDisplay = state.receiveTreeUri() == null
+                ? getString(R.string.status_not_selected)
+                : FolderNameResolver.format(this, liveReceiveLocal, recvLocalFallback);
         StringBuilder rb = new StringBuilder();
         rb.append(getString(R.string.status_receive_folder,
-                rFolder == null ? notSelected : rFolder)).append('\n');
-        String receiveDrive = state.receiveSafMode()
+                recvLocalDisplay)).append('\n');
+        boolean recvReady = state.receiveDriveReady();
+        String recvDriveFallback = state.receiveSafMode()
                 ? state.receiveDriveTreeLabel() : state.receiveDriveFolderName();
+        String recvDriveDisplay = !recvReady
+                ? getString(R.string.status_not_selected)
+                : FolderNameResolver.format(this, liveReceiveDrive, recvDriveFallback);
         rb.append(getString(R.string.status_drive_folder,
-                receiveDrive == null ? notSelected : receiveDrive)).append('\n');
+                recvDriveDisplay)).append('\n');
         rb.append(getString(R.string.status_device_count,
                 state.deviceCount())).append('\n');
         rb.append(getString(R.string.status_receive_state,
@@ -558,6 +594,128 @@ public final class MainActivity extends Activity {
                 ? R.string.btn_receive_off : R.string.btn_receive_on);
 
         logView.setText(state.log());
+    }
+
+    /**
+     * v2.2.16: resolve all four folder display names live by their
+     * current ID/URI (Board Row 104). Runs on the background executor,
+     * never blocks the UI thread. When a name changed on Drive or
+     * locally, updates the cached fallback label and records the
+     * change in the log. Trashed/missing folders are surfaced clearly.
+     */
+    private void refreshFolderNamesAsync(boolean userInitiated) {
+        if (!refreshingNames.compareAndSet(false, true)) return;
+        final String sendLocalUri = state.treeUri();
+        final String sendLocalOld = state.treeLabel();
+        final boolean sendSaf = state.sendSafMode();
+        final String sendDriveUri = state.sendDriveTreeUri();
+        final String sendDriveId = state.sendDriveFolderId();
+        final String sendDriveOld = sendSaf
+                ? state.sendDriveTreeLabel() : state.sendDriveFolderName();
+
+        final String recvLocalUri = state.receiveTreeUri();
+        final String recvLocalOld = state.receiveTreeLabel();
+        final boolean recvSaf = state.receiveSafMode();
+        final String recvDriveUri = state.receiveDriveTreeUri();
+        final String recvDriveId = state.receiveDriveFolderId();
+        final String recvDriveOld = recvSaf
+                ? state.receiveDriveTreeLabel() : state.receiveDriveFolderName();
+
+        final String cachedToken = state.validAccessToken(TOKEN_MARGIN_MS);
+
+        bg.execute(() -> {
+            try {
+                DriveClient drive = cachedToken != null ? new DriveClient(cachedToken) : null;
+
+                FolderNameResolver.Resolved rSendLocal =
+                        FolderNameResolver.resolveLocalTree(this, sendLocalUri, sendLocalOld);
+                liveSendLocal = rSendLocal;
+                applyResolvedName(rSendLocal, sendLocalOld,
+                        getString(R.string.label_send_local),
+                        state::setTreeLabel, userInitiated);
+
+                FolderNameResolver.Resolved rSendDrive;
+                if (sendSaf) {
+                    rSendDrive = FolderNameResolver.resolveSafDriveTree(
+                            this, sendDriveUri, sendDriveOld);
+                    liveSendDrive = rSendDrive;
+                    applyResolvedName(rSendDrive, sendDriveOld,
+                            getString(R.string.label_send_drive),
+                            state::setSendDriveTreeLabel, userInitiated);
+                } else {
+                    try {
+                        rSendDrive = FolderNameResolver.resolveRestDriveFolder(
+                                drive, sendDriveId, sendDriveOld);
+                    } catch (DriveClient.AuthExpiredException e) {
+                        state.clearCachedAccessTokenIfMatches(cachedToken);
+                        rSendDrive = new FolderNameResolver.Resolved(
+                                sendDriveOld, FolderNameResolver.Status.STALE_FALLBACK);
+                    }
+                    liveSendDrive = rSendDrive;
+                    applyResolvedName(rSendDrive, sendDriveOld,
+                            getString(R.string.label_send_drive),
+                            state::setSendDriveFolderName, userInitiated);
+                }
+
+                FolderNameResolver.Resolved rRecvLocal =
+                        FolderNameResolver.resolveLocalTree(this, recvLocalUri, recvLocalOld);
+                liveReceiveLocal = rRecvLocal;
+                applyResolvedName(rRecvLocal, recvLocalOld,
+                        getString(R.string.label_receive_local),
+                        state::setReceiveTreeLabel, userInitiated);
+
+                FolderNameResolver.Resolved rRecvDrive;
+                if (recvSaf) {
+                    rRecvDrive = FolderNameResolver.resolveSafDriveTree(
+                            this, recvDriveUri, recvDriveOld);
+                    liveReceiveDrive = rRecvDrive;
+                    applyResolvedName(rRecvDrive, recvDriveOld,
+                            getString(R.string.label_receive_drive),
+                            state::setReceiveDriveTreeLabel, userInitiated);
+                } else {
+                    try {
+                        rRecvDrive = FolderNameResolver.resolveRestDriveFolder(
+                                drive, recvDriveId, recvDriveOld);
+                    } catch (DriveClient.AuthExpiredException e) {
+                        state.clearCachedAccessTokenIfMatches(cachedToken);
+                        rRecvDrive = new FolderNameResolver.Resolved(
+                                recvDriveOld, FolderNameResolver.Status.STALE_FALLBACK);
+                    }
+                    liveReceiveDrive = rRecvDrive;
+                    applyResolvedName(rRecvDrive, recvDriveOld,
+                            getString(R.string.label_receive_drive),
+                            state::setReceiveDriveFolderName, userInitiated);
+                }
+            } finally {
+                refreshingNames.set(false);
+                runOnUiThread(this::refresh);
+            }
+        });
+    }
+
+    private interface LabelSetter {
+        void set(String value);
+    }
+
+    private void applyResolvedName(FolderNameResolver.Resolved r,
+                                   String oldLabel, String role,
+                                   LabelSetter setter, boolean logWarnings) {
+        if (r == null || r.status == FolderNameResolver.Status.UNSET) return;
+        if (r.isLive()) {
+            if (!r.name.equals(oldLabel)) {
+                setter.set(r.name);
+                if (oldLabel != null && !oldLabel.isEmpty()) {
+                    state.appendLog(getString(R.string.log_folder_renamed,
+                            role, oldLabel, r.name));
+                }
+            }
+        } else if (r.status == FolderNameResolver.Status.TRASHED && logWarnings) {
+            state.appendLog(getString(R.string.log_folder_trashed,
+                    role, r.name != null ? r.name : getString(R.string.status_folder_unknown)));
+        } else if (r.status == FolderNameResolver.Status.NOT_FOUND && logWarnings) {
+            state.appendLog(getString(R.string.log_folder_missing,
+                    role, r.name != null ? r.name : getString(R.string.status_folder_unknown)));
+        }
     }
 
     // ---------------- actions ----------------
@@ -669,8 +827,13 @@ public final class MainActivity extends Activity {
     // 방식은 SAF가 실기기에서 검증될 때까지 지우지 않고 남겨 둔다 —
     // REST 폴더 ID만 지정된 방향은 기존 REST 엔진이 그대로 돈다.
     private void pickDriveFolder(boolean forSend) {
-        startActivityForResult(treePickerIntent(true),
-                forSend ? REQ_TREE_SEND_DRIVE : REQ_TREE_RECEIVE_DRIVE);
+        if (forSend) {
+            // v2.3.1: 보내기(Upload)는 drive.file REST 폴더(루트/앱 소유 상위)로 단일화.
+            authorizeThen(ACTION_PICK_SEND_DRIVE);
+            return;
+        }
+        // 받기(Download)는 현행 SAF(SafReceiveEngine) 그대로 유지.
+        startActivityForResult(treePickerIntent(true), REQ_TREE_RECEIVE_DRIVE);
     }
 
     private void fetchDriveFolders(String token, boolean forSend) {
@@ -703,7 +866,7 @@ public final class MainActivity extends Activity {
                         : R.string.picker_title_receive)
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                     if (which == folders.size()) {
-                        promptNewDriveFolder(drive, forSend);
+                        promptNewDriveFolder(drive, folders, forSend);
                     } else {
                         DriveClient.DriveFile picked = folders.get(which);
                         applyDriveFolder(picked.id, picked.name, forSend);
@@ -713,7 +876,23 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-    private void promptNewDriveFolder(DriveClient drive, boolean forSend) {
+    private void promptNewDriveFolder(DriveClient drive,
+                                      List<DriveClient.DriveFile> existingFolders,
+                                      boolean forSend) {
+        List<String> parentLabels = new ArrayList<>();
+        parentLabels.add(getString(R.string.picker_parent_root));
+        for (DriveClient.DriveFile f : existingFolders) parentLabels.add(f.name);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.picker_parent_title)
+                .setItems(parentLabels.toArray(new String[0]), (d, which) -> {
+                    String parentId = which == 0 ? null : existingFolders.get(which - 1).id;
+                    showNewFolderNameDialog(drive, parentId, forSend);
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void showNewFolderNameDialog(DriveClient drive, String parentId, boolean forSend) {
         EditText input = new EditText(this);
         input.setHint(R.string.new_folder_hint);
         new AlertDialog.Builder(this)
@@ -731,8 +910,8 @@ public final class MainActivity extends Activity {
                     }
                     bg.execute(() -> {
                         try {
-                            String id = drive.findFolder(name);
-                            if (id == null) id = drive.createFolder(name);
+                            String id = (parentId == null) ? drive.findFolder(name) : null;
+                            if (id == null) id = drive.createFolder(name, parentId);
                             final String folderId = id;
                             runOnUiThread(() ->
                                     applyDriveFolder(folderId, name, forSend));
@@ -809,8 +988,14 @@ public final class MainActivity extends Activity {
         }
         // 안전망은 폴더가 갖춰진 방향만 도므로, 선택 직후 다시 건다.
         SafetyNetScheduler.ensureScheduled(this);
+        if (forSend) {
+            liveSendDrive = new FolderNameResolver.Resolved(name, FolderNameResolver.Status.LIVE);
+        } else {
+            liveReceiveDrive = new FolderNameResolver.Resolved(name, FolderNameResolver.Status.LIVE);
+        }
         toastLog(getString(forSend ? R.string.msg_send_drive_folder_set
                 : R.string.msg_receive_drive_folder_set, name));
+        refreshFolderNamesAsync(false);
     }
 
     private void pickDeviceCount() {
@@ -842,9 +1027,8 @@ public final class MainActivity extends Activity {
             toastLog(getString(R.string.msg_pick_send_drive_first));
             return;
         }
-        // v2.1: SAF 목적지는 OAuth 토큰이 필요 없다.
-        if (state.sendSafMode()) runSafPass();
-        else authorizeThen(ACTION_SYNC);
+        // v2.3.1: 보내기(Upload)는 항상 REST(SyncEngine) 경로로 실행.
+        authorizeThen(ACTION_SYNC);
     }
 
     private void receiveNow() {
@@ -880,6 +1064,14 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
+        // v2.3.3: cached valid token fast-path for Drive folder picker too.
+        if (action == ACTION_PICK_SEND_DRIVE || action == ACTION_PICK_RECEIVE_DRIVE) {
+            String cached = state.validAccessToken(TOKEN_MARGIN_MS);
+            if (cached != null) {
+                fetchDriveFolders(cached, action == ACTION_PICK_SEND_DRIVE);
+                return;
+            }
+        }
         // v2.2.14: SAF 받기 한정 워치독. DriveAuth의 Task가 성공·
         // 실패 어느 쪽으로도 답하지 않는 경우가 있다 (2026-12-24
         // 실측: 버튼을 눌러도 로그 한 줄 없이 무반응). 20초가
@@ -912,7 +1104,15 @@ public final class MainActivity extends Activity {
                     cacheToken(token);
                     if (action == ACTION_SYNC) runPass(token);
                     else if (action == ACTION_RECEIVE_SAF) runSafReceivePass(token);
-                    else runReceivePass(token);
+                    else if (action == ACTION_RECEIVE) runReceivePass(token);
+                    else if (action == ACTION_PICK_SEND_DRIVE) fetchDriveFolders(token, true);
+                    else if (action == ACTION_PICK_RECEIVE_DRIVE) fetchDriveFolders(token, false);
+                    else {
+                        state.appendLog("Unknown auth action: " + action);
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.err_connect_failed), Toast.LENGTH_SHORT).show();
+                        refresh();
+                    }
                 }
                 @Override public void onNeedsResolution(android.content.IntentSender sender) {
                     if (!fired.compareAndSet(false, true)) return;
@@ -928,7 +1128,13 @@ public final class MainActivity extends Activity {
                     // v2.2: SAF 받기는 인증이 실패해도 다운로드 자체는
                     // 진행한다 (정리 판정만 다음 패스로 보류).
                     if (action == ACTION_RECEIVE_SAF) runSafReceivePass(null);
-                    else refresh();
+                    else {
+                        if (action == ACTION_PICK_SEND_DRIVE || action == ACTION_PICK_RECEIVE_DRIVE) {
+                            Toast.makeText(MainActivity.this,
+                                    getString(R.string.err_connect_failed), Toast.LENGTH_SHORT).show();
+                        }
+                        refresh();
+                    }
                 }
             });
         } catch (Exception e) {
@@ -938,7 +1144,13 @@ public final class MainActivity extends Activity {
                 watchdog.removeCallbacks(noAnswer);
                 state.appendError(getString(R.string.err_connect_failed), e);
                 if (action == ACTION_RECEIVE_SAF) runSafReceivePass(null);
-                else refresh();
+                else {
+                    if (action == ACTION_PICK_SEND_DRIVE || action == ACTION_PICK_RECEIVE_DRIVE) {
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.err_connect_failed), Toast.LENGTH_SHORT).show();
+                    }
+                    refresh();
+                }
             }
         }
     }
@@ -1051,14 +1263,19 @@ public final class MainActivity extends Activity {
             if (requestCode == REQ_TREE) {
                 state.setTreeUri(treeUri.toString());
                 state.setTreeLabel(queryTreeName(treeUri));
+                liveSendLocal = new FolderNameResolver.Resolved(
+                        state.treeLabel(), FolderNameResolver.Status.LIVE);
                 toastLog(getString(R.string.msg_watch_folder_set, state.treeLabel()));
             } else {
                 state.setReceiveTreeUri(treeUri.toString());
                 state.setReceiveTreeLabel(queryTreeName(treeUri));
+                liveReceiveLocal = new FolderNameResolver.Resolved(
+                        state.receiveTreeLabel(), FolderNameResolver.Status.LIVE);
                 toastLog(getString(R.string.msg_receive_folder_set,
                         state.receiveTreeLabel()));
             }
             refresh();
+            refreshFolderNamesAsync(false);
         } else if ((requestCode == REQ_TREE_SEND_DRIVE
                         || requestCode == REQ_TREE_RECEIVE_DRIVE)
                 && resultCode == RESULT_OK && data != null) {
@@ -1179,6 +1396,7 @@ public final class MainActivity extends Activity {
                 PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
+            refreshFolderNamesAsync(false);
         });
     }
 
@@ -1211,12 +1429,17 @@ public final class MainActivity extends Activity {
                 PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
+            refreshFolderNamesAsync(false);
         });
     }
 
     // ---------------- v2.1: SAF 패스 (토큰 없이 DocumentsContract로) ----------------
 
     private void runSafPass() {
+        // v2.3.1: 보내기 SAF 경로 차단 — REST(SyncEngine)로 단일화됨.
+        state.appendLog(getString(R.string.log_saf_send_disabled));
+        runOnUiThread(this::refresh);
+        if (true) return;
         Uri treeUri = Uri.parse(state.treeUri());
         Uri driveTreeUri = Uri.parse(state.sendDriveTreeUri());
         bg.execute(() -> {
@@ -1241,6 +1464,7 @@ public final class MainActivity extends Activity {
                 PassGate.exit(gate.token);
             }
             runOnUiThread(this::refresh);
+            refreshFolderNamesAsync(false);
         });
     }
 
@@ -1414,5 +1638,70 @@ public final class MainActivity extends Activity {
                     state.appendError(getString(R.string.err_share_log), e);
                     refresh();
                 }
+    }
+
+    // ---------------- v2.3.0: UpdateChecker (launch 24h + manual) ----------------
+
+    private int versionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void checkForUpdates(boolean manual) {
+        UpdateChecker.Callback cb = (decision, error) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (error != null) {
+                if (manual) {
+                    Toast.makeText(this, getString(R.string.update_check_failed), Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+            if (decision == null || !decision.shouldShow) {
+                if (manual) {
+                    Toast.makeText(this, getString(R.string.update_up_to_date), Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+            boolean isKo = Lang.MODE_KO.equals(state.langMode())
+                    || (Lang.MODE_SYSTEM.equals(state.langMode())
+                    && java.util.Locale.getDefault().getLanguage().startsWith("ko"));
+            String title = getString(decision.isUrgent()
+                    ? R.string.update_dialog_title_urgent
+                    : R.string.update_dialog_title_normal);
+            StringBuilder msg = new StringBuilder();
+            String t = decision.title(isKo);
+            if (!t.isEmpty()) msg.append(t).append("\n\n");
+            String sm = decision.summary(isKo);
+            if (!sm.isEmpty()) msg.append(sm);
+            if (decision.escalatedToUrgent) {
+                msg.append("\n\n").append(getString(R.string.update_urgent_note));
+            }
+            AlertDialog.Builder b = new AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(msg.toString())
+                    .setNegativeButton(R.string.update_btn_dismiss, (d, w) ->
+                            UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild));
+            if (!decision.downloadUrl.isEmpty()) {
+                b.setPositiveButton(R.string.update_btn_download, (d, w) -> {
+                    UpdateChecker.markSeen(this, decision.noticeId, decision.platformBuild);
+                    openUrl(decision.downloadUrl);
+                });
+            }
+            if (!decision.notesUrl.isEmpty()) {
+                b.setNeutralButton(R.string.update_btn_notes, (d, w) -> openUrl(decision.notesUrl));
+            }
+            b.show();
+        });
+
+        if (manual) {
+            UpdateChecker.checkNow(this, UpdateChecker.FOLDERSYNC_MANIFEST_URL,
+                    UpdateChecker.PLATFORM_ANDROID, versionName(), versionCode(), cb);
+        } else {
+            UpdateChecker.checkOnLaunchIfDue(this, UpdateChecker.FOLDERSYNC_MANIFEST_URL,
+                    UpdateChecker.PLATFORM_ANDROID, versionName(), versionCode(), cb);
+        }
     }
 }

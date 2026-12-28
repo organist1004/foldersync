@@ -9,6 +9,8 @@ import android.provider.DocumentsContract;
 import com.jaewon.foldersync.R;
 import com.jaewon.foldersync.drive.DriveClient;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.UnknownHostException;
 import java.security.MessageDigest;
@@ -25,6 +27,10 @@ import java.util.List;
  *  3. Any failure leaves the phone file untouched and is logged.
  */
 public final class SyncEngine {
+
+    /** v2.3.0 Stage 2 safety lock: keep true for preserve-only; set false to enable 2-stage quarantine delete. */
+    public static final boolean PRESERVE_LOCAL_ONLY = false;
+    public static final boolean ENABLE_QUARANTINE_DELETE = true;
 
     public interface Logger {
         void log(String line);
@@ -51,6 +57,19 @@ public final class SyncEngine {
     public Summary runOnce(DriveClient drive, String destFolderId,
                            Uri treeUri, Logger logger) throws Exception {
         Summary s = new Summary();
+        purgeExpiredQuarantine(logger);
+        // v2.2.16: refresh live Drive folder name before pass (best-effort).
+        try {
+            AppState st = new AppState(context);
+            DriveClient.DriveFile meta = drive.getFileMeta(destFolderId);
+            if (meta != null && meta.name != null && !meta.name.isEmpty()
+                    && !meta.name.equals(st.sendDriveFolderName())) {
+                st.setSendDriveFolderName(meta.name);
+            }
+        } catch (DriveClient.AuthExpiredException e) {
+            throw e;
+        } catch (Exception ignored) {
+        }
         ContentResolver cr = context.getContentResolver();
         String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -131,11 +150,18 @@ public final class SyncEngine {
 
         // Guard 1: local ledger says this exact content was verified before.
         String ledgerDriveId = ledger.findVerifiedDriveId(docUriStr, size, md5);
+        if (ledgerDriveId != null && UploadSafetyPolicy.isLegacySafDriveId(ledgerDriveId)) {
+            // v2.3.1 migration: legacy SAF document Uri cannot be queried via Drive REST.
+            // Fall through to Guard 2 (listByName + size + md5) to avoid duplicate uploads.
+            logger.log(Lang.get(R.string.log_migration_saf_to_rest, name));
+            ledgerDriveId = null;
+        }
         if (ledgerDriveId != null) {
             DriveClient.DriveFile still = drive.getFile(ledgerDriveId);
-            if (still != null && md5.equals(still.md5) && still.size == size) {
+            if (still != null && UploadSafetyPolicy.verifyRemoteMeta(
+                    size, md5, still.size, still.md5, still.trashed)) {
                 logger.log(Lang.get(R.string.log_already_synced, name));
-                deleteLocal(docUri, name, logger);
+                quarantineOrKeep(docUri, name, size, md5, ledgerDriveId, logger);
                 s.alreadySynced++;
                 return;
             }
@@ -148,22 +174,30 @@ public final class SyncEngine {
             if (md5.equals(f.md5) && f.size == size) {
                 ledger.record(docUriStr, name, size, md5, f.id);
                 logger.log(Lang.get(R.string.log_already_synced, name));
-                deleteLocal(docUri, name, logger);
+                quarantineOrKeep(docUri, name, size, md5, f.id, logger);
                 s.alreadySynced++;
                 return;
             }
         }
 
-        // Upload, then verify Drive's own MD5 before deleting anything.
-        String newId;
+        // Upload via Drive REST resumable upload, then verify server size + MD5 + !trashed.
+        DriveClient.DriveFile created;
         ContentResolver cr = context.getContentResolver();
         try (InputStream in = cr.openInputStream(docUri)) {
             if (in == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_open_file));
-            newId = drive.upload(destFolderId, name,
+            created = drive.uploadWithMeta(destFolderId, name,
                     mime != null ? mime : "application/octet-stream", size, in);
         }
+        String newId = created.id;
         DriveClient.DriveFile meta = drive.getFile(newId);
-        if (meta == null || !md5.equals(meta.md5) || meta.size != size) {
+        boolean ok = meta != null && UploadSafetyPolicy.verifyRemoteMeta(
+                size, md5, meta.size, meta.md5, meta.trashed);
+        if (!ok) {
+            long rSize = meta != null ? meta.size : -1L;
+            String rMd5 = meta != null ? meta.md5 : null;
+            if (UploadSafetyPolicy.canCleanupCreatedRemote(true, true, size, rSize, md5, rMd5)) {
+                try { drive.deleteFile(newId); } catch (Exception ignored) {}
+            }
             s.failed++;
             logger.log(Lang.get(R.string.log_verify_failed_kept, name));
             return;
@@ -171,10 +205,91 @@ public final class SyncEngine {
         ledger.record(docUriStr, name, size, md5, newId);
         s.uploaded++;
         logger.log(Lang.get(R.string.log_uploaded, name));
-        deleteLocal(docUri, name, logger);
+        quarantineOrKeep(docUri, name, size, md5, newId, logger);
+    }
+
+    /**
+     * v2.3.0 Stage 2: 2-stage quarantine deletion. When PRESERVE_LOCAL_ONLY is
+     * true, never touches the local original. When false and ENABLE_QUARANTINE_DELETE
+     * is true, copies the original into app-private quarantine with fsync + size
+     * check before deleting the source document; final purge runs only after
+     * UploadSafetyPolicy.DEFAULT_QUARANTINE_GRACE_MS.
+     */
+    private void quarantineOrKeep(Uri docUri, String name, long size, String md5,
+                                  String driveId, Logger logger) {
+        if (PRESERVE_LOCAL_ONLY) {
+            logger.log(Lang.get(R.string.log_preserve_local_kept, name));
+            return;
+        }
+        if (!ENABLE_QUARANTINE_DELETE) {
+            deleteLocal(docUri, name, logger);
+            return;
+        }
+        try {
+            File qDir = new File(context.getFilesDir(), "quarantine");
+            if (!qDir.exists() && !qDir.mkdirs()) {
+                logger.log(Lang.get(R.string.log_quarantine_failed_kept, name));
+                return;
+            }
+            String safeName = name.replaceAll("[^a-zA-Z0-9._-]", "_");
+            File qFile = new File(qDir, System.currentTimeMillis() + "_" + safeName);
+            long copied = 0L;
+            try (InputStream in = context.getContentResolver().openInputStream(docUri);
+                 FileOutputStream fos = new FileOutputStream(qFile)) {
+                if (in == null) {
+                    logger.log(Lang.get(R.string.log_quarantine_failed_kept, name));
+                    return;
+                }
+                byte[] buf = new byte[256 * 1024];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    fos.write(buf, 0, n);
+                    copied += n;
+                }
+                fos.flush();
+                fos.getFD().sync();
+            }
+            if (copied != size) {
+                try { qFile.delete(); } catch (Exception ignored) {}
+                logger.log(Lang.get(R.string.log_quarantine_failed_kept, name));
+                return;
+            }
+            ledger.recordQuarantine(docUri.toString(), name, size, md5, driveId,
+                    qFile.getAbsolutePath(), System.currentTimeMillis());
+            if (DocumentsContract.deleteDocument(context.getContentResolver(), docUri)) {
+                logger.log(Lang.get(R.string.log_quarantined, name));
+            } else {
+                ledger.removeQuarantine(docUri.toString());
+                try { qFile.delete(); } catch (Exception ignored) {}
+                logger.log(Lang.get(R.string.log_delete_failed_kept, name));
+            }
+        } catch (Exception e) {
+            logger.log(Lang.get(R.string.log_quarantine_failed_kept, name));
+        }
+    }
+
+    private void purgeExpiredQuarantine(Logger logger) {
+        if (PRESERVE_LOCAL_ONLY) return;
+        long now = System.currentTimeMillis();
+        for (Ledger.QuarantineRow row : ledger.listQuarantine()) {
+            if (!UploadSafetyPolicy.isQuarantineExpired(
+                    row.quarantinedAtMs, now, UploadSafetyPolicy.DEFAULT_QUARANTINE_GRACE_MS)) {
+                continue;
+            }
+            File f = new File(row.quarantinePath);
+            boolean removed = !f.exists() || f.delete();
+            if (removed) {
+                ledger.removeQuarantine(row.docUri);
+                logger.log(Lang.get(R.string.log_quarantine_purged, row.name));
+            }
+        }
     }
 
     private void deleteLocal(Uri docUri, String name, Logger logger) {
+        if (PRESERVE_LOCAL_ONLY) {
+            logger.log(Lang.get(R.string.log_preserve_local_kept, name));
+            return;
+        }
         try {
             if (DocumentsContract.deleteDocument(
                     context.getContentResolver(), docUri)) {

@@ -27,8 +27,9 @@ import android.database.sqlite.SQLiteOpenHelper;
 public final class Ledger extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "ledger.db";
-    private static final int DB_VERSION = 2;
+    private static final int DB_VERSION = 3;
     private static final String TABLE = "uploads";
+    private static final String TABLE_QUARANTINE = "quarantine";
 
     public static final int STATE_PENDING = 0;
     public static final int STATE_VERIFIED = 1;
@@ -47,6 +48,18 @@ public final class Ledger extends SQLiteOpenHelper {
                 + "drive_id TEXT NOT NULL,"
                 + "uploaded_at INTEGER NOT NULL,"
                 + "state INTEGER NOT NULL DEFAULT " + STATE_VERIFIED + ")");
+        createQuarantineTable(db);
+    }
+
+    private void createQuarantineTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_QUARANTINE + " ("
+                + "doc_uri TEXT PRIMARY KEY,"
+                + "name TEXT NOT NULL,"
+                + "size INTEGER NOT NULL,"
+                + "md5 TEXT NOT NULL,"
+                + "drive_id TEXT NOT NULL,"
+                + "quarantine_path TEXT NOT NULL,"
+                + "quarantined_at INTEGER NOT NULL)");
     }
 
     @Override
@@ -57,6 +70,9 @@ public final class Ledger extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE " + TABLE
                     + " ADD COLUMN state INTEGER NOT NULL DEFAULT "
                     + STATE_VERIFIED);
+        }
+        if (oldVersion < 3) {
+            createQuarantineTable(db);
         }
     }
 
@@ -115,6 +131,74 @@ public final class Ledger extends SQLiteOpenHelper {
         getWritableDatabase().update(TABLE, v,
                 "doc_uri=? AND size=? AND md5=?",
                 new String[]{docUri, Long.toString(size), md5});
+    }
+
+    /** Returns uploaded_at epoch ms for a row, or 0L if absent. */
+    public synchronized long getUploadedAt(String docUri, long size, String md5, int state) {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query(TABLE, new String[]{"uploaded_at"},
+                "doc_uri=? AND size=? AND md5=? AND state=?",
+                new String[]{docUri, Long.toString(size), md5, Integer.toString(state)},
+                null, null, null)) {
+            if (c.moveToFirst()) return c.getLong(0);
+            return 0L;
+        }
+    }
+
+    public static final class QuarantineRow {
+        public final String docUri;
+        public final String name;
+        public final long size;
+        public final String md5;
+        public final String driveId;
+        public final String quarantinePath;
+        public final long quarantinedAtMs;
+
+        public QuarantineRow(String docUri, String name, long size, String md5,
+                             String driveId, String quarantinePath, long quarantinedAtMs) {
+            this.docUri = docUri;
+            this.name = name;
+            this.size = size;
+            this.md5 = md5;
+            this.driveId = driveId;
+            this.quarantinePath = quarantinePath;
+            this.quarantinedAtMs = quarantinedAtMs;
+        }
+    }
+
+    public synchronized void recordQuarantine(String docUri, String name, long size,
+                                              String md5, String driveId,
+                                              String quarantinePath, long quarantinedAtMs) {
+        ContentValues v = new ContentValues();
+        v.put("doc_uri", docUri);
+        v.put("name", name);
+        v.put("size", size);
+        v.put("md5", md5);
+        v.put("drive_id", driveId);
+        v.put("quarantine_path", quarantinePath);
+        v.put("quarantined_at", quarantinedAtMs);
+        getWritableDatabase().insertWithOnConflict(
+                TABLE_QUARANTINE, null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public synchronized java.util.List<QuarantineRow> listQuarantine() {
+        java.util.List<QuarantineRow> out = new java.util.ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query(TABLE_QUARANTINE,
+                new String[]{"doc_uri", "name", "size", "md5", "drive_id",
+                        "quarantine_path", "quarantined_at"},
+                null, null, null, null, "quarantined_at ASC")) {
+            while (c.moveToNext()) {
+                out.add(new QuarantineRow(
+                        c.getString(0), c.getString(1), c.getLong(2),
+                        c.getString(3), c.getString(4), c.getString(5), c.getLong(6)));
+            }
+        }
+        return out;
+    }
+
+    public synchronized void removeQuarantine(String docUri) {
+        getWritableDatabase().delete(TABLE_QUARANTINE, "doc_uri=?", new String[]{docUri});
     }
 
     /** Drops a row (e.g. the destination copy it pointed at vanished). */

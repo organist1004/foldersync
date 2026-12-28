@@ -194,9 +194,13 @@ public final class AppState {
     // 엔진이 돌고, REST 폴더 ID만 있는 방향은 기존 REST 경로가 그대로
     // 돈다 — REST 경로는 SAF가 실기기에서 검증될 때까지 지우지 않는다.
 
+    /** @deprecated v2.3.1: Send is REST-only. Retained only for migration reference. */
+    @Deprecated
     public String sendDriveTreeUri() {
         return sp.getString("send_drive_tree_uri", null);
     }
+    /** @deprecated v2.3.1: Send is REST-only. Retained only for migration reference. */
+    @Deprecated
     public void setSendDriveTreeUri(String uri) {
         sp.edit().putString("send_drive_tree_uri", uri).apply();
     }
@@ -222,8 +226,9 @@ public final class AppState {
         sp.edit().putString("receive_drive_tree_label", label).apply();
     }
 
-    /** 보내기 드라이브 목적지가 SAF 모드인가 (REST보다 우선). */
-    public boolean sendSafMode() { return sendDriveTreeUri() != null; }
+    /** @deprecated v2.3.1: 보내기 경로가 REST로 단일화되어 항상 false를 반환합니다. */
+    @Deprecated
+    public boolean sendSafMode() { return false; }
 
     /** 받기 드라이브 원본이 SAF 모드인가 (REST보다 우선). */
     public boolean receiveSafMode() { return receiveDriveTreeUri() != null; }

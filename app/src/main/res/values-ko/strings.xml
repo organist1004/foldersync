@@ -3,8 +3,8 @@
      한국어이거나 설정에서 한국어를 고르면 이 파일이 쓰인다.
      문구는 v2.2.1까지 코드에 박혀 있던 한국어 원문 그대로다. -->
 <resources>
-    <string name="app_name">설희 폴더싱크</string>
-    <string name="header_title">폴더싱크</string>
+    <string name="app_name">마중배웅</string>
+    <string name="header_title">마중배웅</string>
     <string name="header_subtitle">FolderSync · 버전 %1$s</string>
     <string name="header_badge">설희 시리즈</string>
 
@@ -15,6 +15,7 @@
 
     <!-- 보내기 탭 -->
     <string name="send_card_title">보내기 · 폰 → 클라우드 드라이브</string>
+    <string name="send_note_preserve_mode">보존 모드 활성 — 전송 검증 중 원본 삭제 일시 중지</string>
     <string name="btn_sync_now">지금 동기화</string>
     <string name="btn_connect_check">구글 연결 확인 / 권한 주기</string>
     <string name="btn_pick_watch_folder">감시 폴더 선택</string>
@@ -46,6 +47,18 @@
     <string name="status_drive_folder">드라이브 폴더: %1$s</string>
     <string name="status_receive_folder">받기 폴더: %1$s</string>
     <string name="status_not_selected">(아직 선택 안 함)</string>
+    <string name="status_folder_unknown">(이름 없음)</string>
+    <string name="status_folder_trashed">%1$s (휴지통)</string>
+    <string name="status_folder_missing">%1$s (삭제됨/접근 불가)</string>
+    <string name="status_folder_cached">%1$s (마지막 확인값)</string>
+    <string name="btn_refresh_folder_names">폴더 이름 새로고침</string>
+    <string name="log_folder_renamed">폴더 이름 변경 반영 (%1$s): %2$s → %3$s</string>
+    <string name="log_folder_trashed">폴더가 휴지통에 있어요 (%1$s): %2$s</string>
+    <string name="log_folder_missing">폴더를 찾을 수 없어요 (%1$s): %2$s</string>
+    <string name="label_send_local">보내기 로컬</string>
+    <string name="label_send_drive">보내기 드라이브</string>
+    <string name="label_receive_local">받기 로컬</string>
+    <string name="label_receive_drive">받기 드라이브</string>
     <string name="status_watch_state">감시 상태: %1$s</string>
     <string name="status_receive_state">받기 상태: %1$s</string>
     <string name="status_on">켜짐</string>
@@ -80,7 +93,7 @@
 
     <!-- 배터리 -->
     <string name="msg_battery_already_exempt">이미 배터리 최적화에서 면제돼 있어요</string>
-    <string name="log_battery_settings_opened">배터리 설정 화면을 열었어요 — 목록에서 설희 폴더싱크를 \'제한 없음\'으로 바꿔 주세요. 안 바꿔도 주기 동기화(안전망)는 계속 돌아가요</string>
+    <string name="log_battery_settings_opened">배터리 설정 화면을 열었어요 — 목록에서 마중배웅을 \'제한 없음\'으로 바꿔 주세요. 안 바꿔도 주기 동기화(안전망)는 계속 돌아가요</string>
     <string name="err_battery_settings_open">배터리 설정 화면을 열 수 없어요</string>
 
     <!-- 드라이브 폴더 선택 -->
@@ -197,6 +210,7 @@
     <string name="log_confirmed_synced">드라이브 확인 완료(검증됨): %1$s</string>
     <string name="log_confirm_failed_kept">확인 실패(삭제 안 함): %1$s</string>
     <string name="log_deleted_from_phone">폰에서 삭제: %1$s</string>
+    <string name="log_preserve_local_kept">보존 모드: 원본 유지됨: %1$s</string>
     <string name="log_delete_failed_kept">삭제 실패(파일 유지): %1$s</string>
     <string name="log_delete_failed_kept_detail">삭제 실패(파일 유지): %1$s — %2$s</string>
     <string name="log_retention_cleaned">보관 기간(%1$d일)이 지나 드라이브에서 정리: %2$s</string>
@@ -223,4 +237,21 @@
     <string name="log_folder_name_cached">드라이브 폴더 이름을 읽지 못해 수신 태그에 지난번에 확인한 이름을 썼어요</string>
     <string name="log_stale_local_delete_failed">로컬 사본을 지우지 못했어요: %1$s — 다음 패스에서 다시 시도해요</string>
     <string name="log_tag_delete_failed">오래된 수신 태그 파일을 지우지 못했어요: %1$s</string>
+    <string name="log_confirm_cooldown_wait">확인 쿨다운 대기 중(원본 유지): %1$s</string>
+    <string name="log_quarantined">격리 보관됨(2단계 지연 삭제): %1$s</string>
+    <string name="log_quarantine_failed_kept">격리 복사 실패(원본 유지): %1$s</string>
+    <string name="log_quarantine_purged">유예 기간 경과 격리 사본 정리: %1$s</string>
+    <string name="btn_check_update">업데이트 확인</string>
+    <string name="update_dialog_title_normal">업데이트 / 공지</string>
+    <string name="update_dialog_title_urgent">긴급 업데이트 필요</string>
+    <string name="update_up_to_date">최신 버전이에요</string>
+    <string name="update_check_failed">업데이트를 확인하지 못했어요</string>
+    <string name="update_btn_download">다운로드</string>
+    <string name="update_btn_notes">안내 보기</string>
+    <string name="update_btn_dismiss">닫기</string>
+    <string name="update_urgent_note">최소 안전 버전보다 낮아요 — 바로 업데이트해 주세요.</string>
+    <string name="log_saf_send_disabled">v2.3.1에서 SAF 보내기 경로는 비활성화됐어요 — REST 업로드를 사용합니다</string>
+    <string name="log_migration_saf_to_rest">기존 SAF 기록을 REST 폴더 선조회로 전환 확인 중: %1$s</string>
+    <string name="picker_parent_root">내 드라이브 루트</string>
+    <string name="picker_parent_title">상위 폴더 선택</string>
 </resources>

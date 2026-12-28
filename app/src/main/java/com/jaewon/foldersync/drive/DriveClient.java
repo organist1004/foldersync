@@ -86,17 +86,25 @@ public final class DriveClient {
         public final long size;
         /** v2.0: Drive createdTime (epoch ms), -1 when not requested. */
         public final long createdTimeMs;
+        /** v2.2.16: Drive trashed flag, false when not requested. */
+        public final boolean trashed;
 
         DriveFile(String id, String name, String md5, long size) {
-            this(id, name, md5, size, -1L);
+            this(id, name, md5, size, -1L, false);
         }
 
         DriveFile(String id, String name, String md5, long size, long createdTimeMs) {
+            this(id, name, md5, size, createdTimeMs, false);
+        }
+
+        DriveFile(String id, String name, String md5, long size,
+                  long createdTimeMs, boolean trashed) {
             this.id = id;
             this.name = name;
             this.md5 = md5;
             this.size = size;
             this.createdTimeMs = createdTimeMs;
+            this.trashed = trashed;
         }
     }
 
@@ -150,9 +158,22 @@ public final class DriveClient {
     }
 
     public String createFolder(String name) throws Exception {
+        return createFolder(name, null);
+    }
+
+    /**
+     * v2.3.1: create an app-owned folder at Drive root (parentId == null/empty)
+     * or inside an app-owned parent folder.
+     */
+    public String createFolder(String name, String parentId) throws Exception {
         JSONObject meta = new JSONObject();
         meta.put("name", name);
         meta.put("mimeType", "application/vnd.google-apps.folder");
+        if (parentId != null && !parentId.isEmpty()) {
+            JSONArray parents = new JSONArray();
+            parents.put(parentId);
+            meta.put("parents", parents);
+        }
         JSONObject res = jsonRequest("POST",
                 "https://www.googleapis.com/drive/v3/files",
                 meta.toString());
@@ -282,7 +303,7 @@ public final class DriveClient {
     public DriveFile getFile(String fileId) throws Exception {
         HttpURLConnection c = open("GET",
                 "https://www.googleapis.com/drive/v3/files/" + fileId
-                        + "?fields=id,name,md5Checksum,size");
+                        + "?fields=id,name,md5Checksum,size,trashed");
         int code = c.getResponseCode();
         if (code == 404) return null;
         String body = readAll(code >= 400 ? c.getErrorStream() : c.getInputStream());
@@ -290,7 +311,26 @@ public final class DriveClient {
         if (code >= 400) throw new IOException("getFile HTTP " + code + ": " + body);
         JSONObject f = new JSONObject(body);
         return new DriveFile(f.getString("id"), f.optString("name"),
-                f.optString("md5Checksum", null), f.optLong("size", -1));
+                f.optString("md5Checksum", null), f.optLong("size", -1),
+                -1L, f.optBoolean("trashed", false));
+    }
+
+    /**
+     * v2.2.16: live folder/file display-name lookup
+     * (files.get?fields=id,name,trashed). Returns null on HTTP 404.
+     */
+    public DriveFile getFileMeta(String fileId) throws Exception {
+        HttpURLConnection c = open("GET",
+                "https://www.googleapis.com/drive/v3/files/" + fileId
+                        + "?fields=id,name,trashed");
+        int code = c.getResponseCode();
+        if (code == 404) return null;
+        String body = readAll(code >= 400 ? c.getErrorStream() : c.getInputStream());
+        throwIfAuthError(code, "getFileMeta", body);
+        if (code >= 400) throw new IOException("getFileMeta HTTP " + code + ": " + body);
+        JSONObject f = new JSONObject(body);
+        return new DriveFile(f.getString("id"), f.optString("name", null),
+                null, -1L, -1L, f.optBoolean("trashed", false));
     }
 
     /**
@@ -340,6 +380,64 @@ public final class DriveClient {
             throw new IOException("upload put HTTP " + putCode + ": " + body);
         }
         return new JSONObject(body).getString("id");
+    }
+
+    /**
+     * v2.3.0 Stage 2: resumable upload that immediately requests server
+     * metadata (id, name, md5Checksum, size, trashed) in the PUT response.
+     */
+    public DriveFile uploadWithMeta(String folderId, String name, String mimeType,
+                                    long length, InputStream in) throws Exception {
+        JSONObject meta = new JSONObject();
+        meta.put("name", name);
+        JSONArray parents = new JSONArray();
+        parents.put(folderId);
+        meta.put("parents", parents);
+
+        HttpURLConnection init = open("POST",
+                "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable"
+                        + "&fields=id,name,md5Checksum,size,trashed");
+        init.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        init.setRequestProperty("X-Upload-Content-Type", mimeType);
+        init.setRequestProperty("X-Upload-Content-Length", Long.toString(length));
+        init.setDoOutput(true);
+        try (OutputStream os = init.getOutputStream()) {
+            os.write(meta.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int initCode = init.getResponseCode();
+        if (initCode != 200) {
+            String errBody = readAll(init.getErrorStream());
+            throwIfAuthError(initCode, "uploadWithMeta init", errBody);
+            throw new IOException("uploadWithMeta init HTTP " + initCode + ": " + errBody);
+        }
+        String session = init.getHeaderField("Location");
+        if (session == null) throw new IOException("uploadWithMeta init: no session URL");
+
+        HttpURLConnection put = (HttpURLConnection) new URL(session).openConnection();
+        put.setRequestMethod("PUT");
+        put.setDoOutput(true);
+        put.setFixedLengthStreamingMode(length);
+        put.setRequestProperty("Content-Length", Long.toString(length));
+        try (OutputStream os = put.getOutputStream()) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) != -1) os.write(buf, 0, n);
+            os.flush();
+        }
+        int putCode = put.getResponseCode();
+        String body = readAll(putCode >= 400 ? put.getErrorStream() : put.getInputStream());
+        throwIfAuthError(putCode, "uploadWithMeta put", body);
+        if (putCode != 200 && putCode != 201) {
+            throw new IOException("uploadWithMeta put HTTP " + putCode + ": " + body);
+        }
+        JSONObject f = new JSONObject(body);
+        return new DriveFile(
+                f.getString("id"),
+                f.optString("name", name),
+                f.optString("md5Checksum", null),
+                f.optLong("size", -1),
+                -1L,
+                f.optBoolean("trashed", false));
     }
 
     // ---------- plumbing ----------

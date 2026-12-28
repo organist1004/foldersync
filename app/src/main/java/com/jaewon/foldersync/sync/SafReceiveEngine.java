@@ -193,6 +193,10 @@ public final class SafReceiveEngine {
         String folderNameKey = "rootName:" + treeUri;
         if (folderName != null && !folderName.isEmpty()) {
             records.edit().putString(folderNameKey, folderName).apply();
+            // v2.2.16: keep UI fallback label aligned with the live name.
+            if (!folderName.equals(state.receiveDriveTreeLabel())) {
+                state.setReceiveDriveTreeLabel(folderName);
+            }
         } else {
             String cachedName = records.getString(folderNameKey, null);
             if (cachedName != null && !cachedName.isEmpty()) {

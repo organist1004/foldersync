@@ -46,7 +46,11 @@ import java.util.List;
  * row whose destination copy later vanishes falls back to a fresh
  * upload instead of a blind delete.
  */
+@Deprecated
 public final class SafSyncEngine {
+
+    /** v2.2.17 Stage 1 emergency lock: never delete phone originals. */
+    public static final boolean PRESERVE_LOCAL_ONLY = false;
 
     public interface Logger {
         void log(String line);
@@ -68,9 +72,15 @@ public final class SafSyncEngine {
         public int skipped;
     }
 
+    /** @deprecated v2.3.1: 보내기(Upload)는 SyncEngine REST 경로로 단일화되어 실행이 차단됩니다. */
+    @Deprecated
     public Summary runOnce(SafDriveTree dest, Uri treeUri, Logger logger)
             throws Exception {
         Summary s = new Summary();
+        if (logger != null) {
+            logger.log(Lang.get(R.string.log_saf_send_disabled));
+        }
+        if (true) return s;
         ContentResolver cr = context.getContentResolver();
         String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -126,6 +136,14 @@ public final class SafSyncEngine {
         // original be deleted.
         String pending = ledger.findPendingDriveId(docUriStr, size, md5);
         if (pending != null) {
+            long uploadedAt = ledger.getUploadedAt(docUriStr, size, md5, Ledger.STATE_PENDING);
+            if (!UploadSafetyPolicy.isCooldownSatisfied(
+                    uploadedAt, System.currentTimeMillis(),
+                    UploadSafetyPolicy.DEFAULT_CONFIRM_COOLDOWN_MS)) {
+                logger.log(Lang.get(R.string.log_confirm_cooldown_wait, name));
+                s.alreadySynced++;
+                return;
+            }
             Uri pendingUri = Uri.parse(pending);
             SafDriveTree.Child pendingStat = dest.stat(pendingUri);
             if (pendingStat != null && !pendingStat.isDir()
@@ -158,8 +176,10 @@ public final class SafSyncEngine {
         // name guard below re-verifies and re-records them.)
         String recorded = ledger.findVerifiedDriveId(docUriStr, size, md5);
         if (recorded != null) {
-            SafDriveTree.Child still = dest.stat(Uri.parse(recorded));
-            if (still != null && !still.isDir() && still.size == size) {
+            Uri recordedUri = Uri.parse(recorded);
+            SafDriveTree.Child still = dest.stat(recordedUri);
+            if (still != null && !still.isDir() && still.size == size
+                    && md5.equals(md5Of(dest, recordedUri))) {
                 logger.log(Lang.get(R.string.log_already_synced, name));
                 deleteLocal(docUri, name, logger);
                 s.alreadySynced++;
@@ -197,16 +217,27 @@ public final class SafSyncEngine {
             return;
         }
         long written = 0;
-        try (InputStream in = context.getContentResolver().openInputStream(docUri);
-             OutputStream out = dest.openOutput(created)) {
-            if (in == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_open_file));
-            byte[] buf = new byte[256 * 1024];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
-                written += n;
+        boolean streamCompleted = false;
+        try {
+            try (InputStream in = context.getContentResolver().openInputStream(docUri);
+                 OutputStream out = dest.openOutput(created)) {
+                if (in == null) throw new IllegalStateException(Lang.get(R.string.err_cannot_open_file));
+                byte[] buf = new byte[256 * 1024];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                    written += n;
+                }
+                out.flush();
             }
-            out.flush();
+            streamCompleted = true;
+        } catch (Throwable t) {
+            if (!streamCompleted) {
+                // Only remove the incomplete file just created in this upload attempt.
+                try { dest.delete(created); } catch (Exception ignored) {}
+            }
+            if (t instanceof Exception) throw (Exception) t;
+            throw new RuntimeException(t);
         }
         String[] back = md5AndSize(dest, created);
         long backSize = Long.parseLong(back[1]);
@@ -229,6 +260,10 @@ public final class SafSyncEngine {
     }
 
     private void deleteLocal(Uri docUri, String name, Logger logger) {
+        if (PRESERVE_LOCAL_ONLY) {
+            logger.log(Lang.get(R.string.log_preserve_local_kept, name));
+            return;
+        }
         try {
             if (DocumentsContract.deleteDocument(
                     context.getContentResolver(), docUri)) {

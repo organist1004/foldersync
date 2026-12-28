@@ -8,8 +8,8 @@ android {
         applicationId 'com.jaewon.foldersync'
         minSdk 26
         targetSdk 34
-        versionCode 34
-        versionName '2.2.15'
+        versionCode 41
+        versionName '2.3.4'
     }
 
     signingConfigs {

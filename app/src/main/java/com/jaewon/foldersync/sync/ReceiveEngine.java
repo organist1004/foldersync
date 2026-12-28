@@ -73,6 +73,17 @@ public final class ReceiveEngine {
                            Uri treeUri, Logger logger)
             throws Exception {
         Summary s = new Summary();
+        // v2.2.16: refresh live Drive folder name before pass (best-effort).
+        try {
+            DriveClient.DriveFile meta = drive.getFileMeta(receiveFolderId);
+            if (meta != null && meta.name != null && !meta.name.isEmpty()
+                    && !meta.name.equals(state.receiveDriveFolderName())) {
+                state.setReceiveDriveFolderName(meta.name);
+            }
+        } catch (DriveClient.AuthExpiredException e) {
+            throw e;
+        } catch (Exception ignored) {
+        }
         String receiptsId = drive.ensureFolder(RECEIPTS_FOLDER_NAME);
         int want = Math.max(1, state.deviceCount());
         String myId = state.deviceId();

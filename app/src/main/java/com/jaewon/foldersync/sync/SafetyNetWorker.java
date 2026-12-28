@@ -108,9 +108,8 @@ public final class SafetyNetWorker extends Worker {
             Result result = Result.success();
             if (needSend) {
                 // v2.1: SAF destinations skip authorization entirely.
-                result = state.sendSafMode()
-                        ? runSafPass(state, Uri.parse(state.treeUri()))
-                        : runWithAuth(state, Uri.parse(state.treeUri()));
+                // v2.3.1: 보내기(Upload)는 REST(SyncEngine)로 단일화 (받기 SafReceiveEngine 유지).
+                result = runWithAuth(state, Uri.parse(state.treeUri()));
             }
             if (needReceive) {
                 Result receiveResult = runReceiveWithAuth(state);
