@@ -157,7 +157,8 @@
     <string name="share_text">[폴더싱크 로그] %1$s (받는 곳: @sulhee_log_bot)</string>
     <string name="share_chooser_title">[폴더싱크 로그] 보내기</string>
     <string name="err_share_log">로그 보내기 실패</string>
-    <string name="guide_message">로그는 텔레그램 Sulhee Log 봇(@sulhee_log_bot)으로 받는 게 기본이에요.\n\n처음이라면 먼저 [봇 열기]로 봇 대화를 열어 Start를 눌러 주세요. 그러면 이후 공유 목록에 봇이 떠서 바로 보낼 수 있어요.\n\nGitHub 이슈로 보내셔도 돼요. [GitHub 이슈]를 열어 이슈를 만들고 로그 파일을 첨부해 주세요.\n\n준비됐으면 [공유하기]를 눌러 공유 시트에서 봇 대화를 골라 보내 주세요.</string>
+    <string name="guide_message">로그는 백그라운드에 저장되며 아래 3가지 방법으로 보낼 수 있어요.\n\n1. [공유하기]: 공유 시트로 로그 파일을 바로 보내기\n2. [봇 열기]: 텔레그램 Sulhee Log 봇(@sulhee_log_bot) 대화 열기 (처음이면 Start)\n3. [이메일]: 로그 파일을 이메일에 첨부해 보내기</string>
+    <string name="btn_email_log">이메일</string>
     <string name="btn_open_bot">봇 열기</string>
     <string name="btn_github_issues">GitHub 이슈</string>
     <string name="btn_share">공유하기</string>

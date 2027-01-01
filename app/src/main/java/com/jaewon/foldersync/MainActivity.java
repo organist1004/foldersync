@@ -91,11 +91,9 @@ public final class MainActivity extends Activity {
     private static final int ACTION_SYNC = 1;
     private static final int ACTION_RECEIVE = 2;
 
-    // v2.2.1: 로그 보내기 안내 다이얼로그의 목적지 링크 — 텔레그램
-    // Sulhee Log 봇 대화와 폴더싱크 GitHub 저장소 Issues 페이지.
+    // v2.3.5 (보드 136행 전 앱 로그 표준): 로그 보내기 3채널 — 공유 ·
+    // 텔레그램 봇(@sulhee_log_bot) · 이메일.
     private static final String LOG_BOT_URL = "https://t.me/sulhee_log_bot";
-    private static final String LOG_ISSUES_URL =
-            "https://github.com/organist1004/foldersync/issues";
     // v2.0.1: 드라이브 폴더 선택도 권한 확인을 거친 뒤 이어진다.
     private static final int ACTION_PICK_SEND_DRIVE = 3;
     private static final int ACTION_PICK_RECEIVE_DRIVE = 4;
@@ -126,7 +124,6 @@ public final class MainActivity extends Activity {
     private TextView statusView;
     private LinearLayout releaseBanner;
     private TextView receiveStatusView;
-    private TextView logView;
     private Button watchToggle;
     private Button receiveToggle;
     private final View[] tabPages = new View[3];
@@ -494,18 +491,10 @@ public final class MainActivity extends Activity {
                 v -> checkForUpdates(true)));
         col.addView(settingsCard);
 
-        LinearLayout logCard = card();
-        logCard.addView(cardTitle(getString(R.string.log_card_title)));
-        logView = bodyText(12);
-        logCard.addView(logView);
-        col.addView(logCard);
-
+        // v2.3.5 (보드 136행): 설정 탭의 긴 로그 본문 표시를 제거하고
+        // 백그라운드에만 저장한다. 화면에는 '로그 보내기' 버튼만 남긴다.
         LinearLayout actions = card();
         actions.addView(outlineButton(getString(R.string.btn_send_log), v -> shareLog()));
-        actions.addView(outlineButton(getString(R.string.btn_clear_log), v -> {
-            state.clearLog();
-            refresh();
-        }));
         col.addView(actions);
         return pageOf(col);
     }
@@ -605,7 +594,6 @@ public final class MainActivity extends Activity {
         receiveToggle.setText(state.receiveEnabled()
                 ? R.string.btn_receive_off : R.string.btn_receive_on);
 
-        logView.setText(state.log());
     }
 
     /**
@@ -1586,8 +1574,8 @@ public final class MainActivity extends Activity {
                 .setMessage(R.string.guide_message)
                 .setPositiveButton(R.string.btn_open_bot,
                         (dialog, which) -> openUrl(LOG_BOT_URL))
-                .setNeutralButton(R.string.btn_github_issues,
-                        (dialog, which) -> openUrl(LOG_ISSUES_URL))
+                .setNeutralButton(R.string.btn_email_log,
+                        (dialog, which) -> emailLogFile(shareFile))
                 .setNegativeButton(R.string.btn_share,
                         (dialog, which) -> shareLogFile(shareFile))
                 .show();
@@ -1650,6 +1638,40 @@ public final class MainActivity extends Activity {
                     state.appendError(getString(R.string.err_share_log), e);
                     refresh();
                 }
+    }
+
+    /** v2.3.5 (보드 136행): 이메일로 로그 파일 첨부 전송. */
+    private void emailLogFile(File shareFile) {
+        try {
+            Uri uri = FileProvider.getUriForFile(
+                    this, "com.jaewon.foldersync.fileprovider", shareFile);
+            Intent email = new Intent(Intent.ACTION_SEND);
+            email.setType("message/rfc822");
+            email.putExtra(Intent.EXTRA_STREAM, uri);
+            email.setClipData(ClipData.newRawUri(null, uri));
+            email.putExtra(Intent.EXTRA_SUBJECT,
+                    getString(R.string.share_subject));
+            email.putExtra(Intent.EXTRA_TEXT,
+                    getString(R.string.share_text, shareFile.getName()));
+            email.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(email,
+                    getString(R.string.btn_email_log));
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Intent.ACTION_SENDTO,
+                        Uri.parse("mailto:"));
+                fallback.putExtra(Intent.EXTRA_SUBJECT,
+                        getString(R.string.share_subject));
+                fallback.putExtra(Intent.EXTRA_TEXT,
+                        getString(R.string.share_text, shareFile.getName()));
+                startActivity(fallback);
+            } catch (Exception e2) {
+                state.appendError(getString(R.string.err_share_log), e2);
+                refresh();
+            }
+        }
     }
 
     // ---------------- v2.3.0: UpdateChecker (launch 24h + manual) ----------------

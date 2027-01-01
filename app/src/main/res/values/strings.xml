@@ -160,7 +160,8 @@
     <string name="share_text">[FolderSync Log] %1$s (to: @sulhee_log_bot)</string>
     <string name="share_chooser_title">Send FolderSync log</string>
     <string name="err_share_log">Couldn\'t send the log</string>
-    <string name="guide_message">Logs are received by the Telegram Sulhee Log bot (@sulhee_log_bot) by default.\n\nFirst time? Open the bot chat with [Open bot] and press Start — the bot will then appear in the share list, so you can send right away.\n\nYou can also send via GitHub Issues. Open [GitHub Issues], create an issue, and attach the log file.\n\nWhen you\'re ready, tap [Share] and pick the bot chat in the share sheet.</string>
+    <string name="guide_message">Logs are saved in the background and can be sent via three channels:\n\n1. [Share]: Attach the log file through the system share sheet.\n2. [Open bot]: Open the Telegram Sulhee Log bot (@sulhee_log_bot) and press Start to send there.\n3. [Email]: Send the log file as an email attachment.</string>
+    <string name="btn_email_log">Email</string>
     <string name="btn_open_bot">Open bot</string>
     <string name="btn_github_issues">GitHub Issues</string>
     <string name="btn_share">Share</string>
