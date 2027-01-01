@@ -35,7 +35,8 @@
     <string name="btn_receive_on">Start receiving</string>
     <string name="btn_receive_off">Stop receiving</string>
     <string name="receive_note_same_folder">The send and receive folders can\'t be the same folder (phone and Drive folders alike — it prevents an endless loop).</string>
-    <string name="receive_note_saf">Pick the Drive folder with the system picker and you can also receive files placed there from a Mac or the web.</string>
+    <string name="receive_note_saf">Pick the Drive folder with the system picker and you can also receive files placed there from a Mac or the web. If it opens in the previous folder, choose Google Drive from the left menu (≡).</string>
+    <string name="toast_pick_drive_hint">If another folder opens, select Google Drive from the left menu (≡).</string>
 
     <!-- Settings tab (settings first, then the log) -->
     <string name="settings_card_title">Settings</string>

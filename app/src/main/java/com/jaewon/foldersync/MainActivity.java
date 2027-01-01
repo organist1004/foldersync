@@ -799,8 +799,10 @@ public final class MainActivity extends Activity {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        // v2.3.6: Google Drive SAF 시작 위치 힌트는 buildRootUri로 지정한다.
+        // (로컬 피커는 기존 primary: 문서 URI 유지.)
         Uri initial = drive
-                ? DocumentsContract.buildDocumentUri(AUTH_GOOGLE_DRIVE, "root")
+                ? DocumentsContract.buildRootUri(AUTH_GOOGLE_DRIVE, "root")
                 : DocumentsContract.buildDocumentUri(AUTH_LOCAL_STORAGE, "primary:");
         intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial);
         return intent;
@@ -833,6 +835,8 @@ public final class MainActivity extends Activity {
             return;
         }
         // 받기(Download)는 현행 SAF(SafReceiveEngine) 그대로 유지.
+        // 일부 OS/제조사 DocumentsUI가 EXTRA_INITIAL_URI를 무시할 수 있어 짧은 안내 토스트 표시.
+        Toast.makeText(this, R.string.toast_pick_drive_hint, Toast.LENGTH_SHORT).show();
         startActivityForResult(treePickerIntent(true), REQ_TREE_RECEIVE_DRIVE);
     }
 
